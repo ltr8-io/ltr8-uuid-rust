@@ -1,4 +1,4 @@
-//! Asks the library every case of the hub's conformance suite.
+//! Asks the library every case of the hub's conformance suite but those of a lone surrogate.
 
 mod suite;
 

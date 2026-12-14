@@ -102,7 +102,8 @@ permanent. The steps are not written yet.
 ## Conventions
 
 - `uuid` is the only runtime dependency, with its default features off, and `serde_json` the only
-  dev-dependency. The version of each is the oldest that works: 1.6.0 and 1.0.30.
+  dev-dependency. The version of `uuid` is the oldest that works, 1.6.0, and that of `serde_json`
+  the oldest that is tested, 1.0.30 (`scripts/test-lowest.sh`).
 - No unsafe code, which `Cargo.toml` forbids. `#![no_std]`, and no use of `alloc` either.
 - **A comment says why, never what.** Present tense, current contract: no dates, no "used to", no
   "no longer". An edit deletes the comments it makes untrue. The public surface is the one place a

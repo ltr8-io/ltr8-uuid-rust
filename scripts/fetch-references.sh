@@ -3,7 +3,7 @@
 # Fetches the hub's conformance suite into the gitignored .references/ directory: the conformance/
 # directory of ltr8-uuid, the repository the ports of this library share, with the tools that plant
 # a wrong answer in a copy of it, and the differences its docs/differences.md lists. tests/hub asks
-# this library every case.
+# this library every case but those of a lone surrogate, which it skips.
 #
 # It is pinned to a commit by its full SHA, never a branch or a tag: the cases this library is held
 # to change with a deliberate commit here and with nothing else.
