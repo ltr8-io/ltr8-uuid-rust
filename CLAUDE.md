@@ -1,0 +1,170 @@
+# ltr8-uuid — RFC 9562 UUIDs
+
+A Rust library that reads the text of a UUID strictly and answers what its bits mean. It makes no
+UUID.
+
+`src/read.rs` reads the text, `src/inspect.rs` answers the variant, the version and the time, and
+`src/parser.rs` holds the parser and its options. `src/error.rs` holds the refusals, and
+`src/lib.rs` the exports and `parse`.
+
+`README.md` is the account a consumer reads.
+
+This repository is the Rust port of the ltr8-uuid project, one library in several languages,
+managed from its hub, `../ltr8-uuid` ([ltr8-io/ltr8-uuid](https://github.com/ltr8-io/ltr8-uuid)).
+The hub holds what every port shares:
+
+- the issues, for every port: this repository takes none and keeps no list of outstanding work;
+- `conformance/` — the suite that says the ports agree;
+- `docs/surface.md` — each question's name in each language;
+- `docs/answers.md` — the answers a port could give differently and still seem right;
+- `docs/differences.md` — the differences that are deliberate;
+- `docs/releasing.md` — the rules every release keeps.
+
+Five rules are the project's:
+
+- **No port is the reference.** RFC 9562 is. Where two ports differ is settled by reading the RFC,
+  and never by what another port answers. What the hub does not answer is asked there.
+- **The value's type is the language's, where it has one.** Rust has none, so the value is the
+  `uuid` crate's `Uuid`, which the library exports and defines no type beside. The library reads the
+  text itself, and adds what the type lacks as functions over it.
+- **A read refuses with a typed error** that carries a stable reason and an index, or the option
+  broken. They are the contract between ports; the message is this port's own. No read panics.
+- **A change starts from an issue at the hub**, which a commit and a pull request name as
+  `Refs ltr8-io/ltr8-uuid#N` and never close: an issue that names ports is closed at the hub, when
+  its fix is released in every port it names. No issue is opened here, and no pull request is
+  taken from outside the project (`CONTRIBUTING.md`): a change is made in every port at once.
+- **The version is the project's**, the same in every port. `Cargo.toml` holds `0.0.0` and
+  `publish = false` until the owner agrees one.
+
+## Build
+
+**This list is the CI job, in order** (`.github/workflows/ci.yml`).
+
+```bash
+./scripts/fetch-references.sh    # the hub's suite, at its pinned commit
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps
+cargo build --locked --target thumbv7m-none-eabi    # a target with no standard library
+./scripts/test-lowest.sh    # the tests, on the oldest dependency that Cargo.toml admits
+```
+
+CI runs the job on Rust 1.85, the oldest `Cargo.toml` admits, and on the newest released. The
+toolchains come from the `rustup` on the runner, and no action but the checkout is used. A
+toolchain is named on the command line to run another than the default: `cargo +1.85 test`.
+
+The suite is pinned by its commit in `scripts/fetch-references.sh`, and moving it is a change like
+any other. **A suite that is not fetched fails the tests**, and is never skipped.
+`LTR8_HUB_UUID` names another checkout of the hub, so that the port is tested on a change to the
+suite before the pin moves. The same checkout holds `conformance/tools/ltr8cases.py`, whose `plant`
+copies the suite with wrong answers in it:
+
+```bash
+python3 .references/hubs/ltr8-uuid/conformance/tools/ltr8cases.py plant --kind answer \
+  --cases .references/hubs/ltr8-uuid/conformance/cases --out "$DIR/conformance/cases"
+cp .references/hubs/ltr8-uuid/conformance/cases/README.md "$DIR/conformance/cases/"
+LTR8_HUB_UUID="$DIR" cargo test --test hub    # fails, and names each planted case
+```
+
+`Cargo.lock` is committed, so that a dependency's new version breaks no build here. A change moves
+it. Those who use the library resolve their own.
+
+## A change
+
+All work goes through a pull request: a branch off `main`, a pull request against `main`, and
+nothing committed to `main` directly. A commit to a branch waits for nothing. A pull request of code
+is reviewed by someone who did not write it. Whoever writes a change does not merge it.
+
+Before a pull request, run these and report the results:
+
+1. **The CI job, every step and in its order** (Build), on both versions of Rust. Count the tests
+   that ran, and the suite's cases.
+2. **A fix's test fails without the fix.** Undo the change in the working tree, run the new test,
+   watch it fail, restore.
+3. **Comments in every edited file say why, never what** (Conventions).
+4. **`README.md` and `CHANGELOG.md` say what the library now does**, where a caller can see the
+   change.
+5. **Each invariant below still names the test that holds it**, and each is broken once to see
+   that test fail.
+6. **A change to the surface** is a change to the hub's `docs/surface.md` too.
+
+A commit ends with `Refs ltr8-io/ltr8-uuid#N`, where the hub has an issue, then the co-author line.
+CI is matched to the head commit: `gh run list --commit "$(git rev-parse HEAD)"`.
+
+## Releasing
+
+A release waits for the owner's word, and publishing is the owner's own act. A published version is
+permanent. The steps are not written yet.
+
+## Conventions
+
+- `uuid` is the only runtime dependency, with its default features off, and `serde_json` the only
+  dev-dependency. The version of each is the oldest that works.
+- No unsafe code, which `Cargo.toml` forbids. `#![no_std]`, and no use of `alloc` either.
+- **A comment says why, never what.** Present tense, current contract: no dates, no "used to", no
+  "no longer". An edit deletes the comments it makes untrue. The public surface is the one place a
+  comment says what.
+- A behaviour is pinned by a test that asserts results exactly.
+- No literal control, BOM, NEL, LS or PS character in source or tests: an escape.
+- Prose wraps at 100 columns, tables and URLs apart. `rustfmt` wraps no comment, so the length of
+  one is checked by hand.
+- Every public type has `Debug`, which `Cargo.toml`'s lint holds.
+
+## Invariants
+
+Each is easy to break silently; the test that holds it is named.
+
+- **Every case of the hub's suite runs and passes, but the two of `lone_surrogates`**, which the
+  port declares it lacks: no `&str` of Rust's holds one (`tests/hub`). The counts are asserted by
+  family and in all, and so are the README's table of capabilities, so a change of the pin changes
+  them. The three cases that list a version below 0 or of 2^53 - 1 run as refusals of the options,
+  since a `u8` cannot hold one. A case of an option that the reader does not know fails the case
+  (`a_case_of_an_option_not_known_fails`), and a wrong answer in a case is found
+  (`a_wrong_answer_fails`).
+- **The characters are judged before the length**: a text is refused at the first byte out of
+  place, and for its length only where every byte up to the 36th is in place, at its end or at 36
+  (`the_length_is_refused_only_where_every_byte_is_in_place`, and the suite).
+- **One text form is read**, with no braces, no `urn:uuid:` and no form without hyphens, though the
+  crate's own read takes them (`the_crates_own_read_takes_what_this_one_refuses`). The library never
+  calls the crate's `parse_str`.
+- **A read costs the same whatever the length of the text**: no byte past the 37th is looked at
+  (`the_cost_of_a_read_does_not_grow_with_the_text`).
+- **A UUID in a larger text is read from a slice of it**, and an index counts from the slice's start
+  (`a_range_of_a_larger_text_is_read_as_if_it_were_alone`).
+- **The version is answered in the `Ietf` variant alone**, and the Nil and Max UUIDs have none
+  (`the_crates_own_version_answers_in_every_variant`, and the suite's `choice-versions`).
+- **The time is answered for versions 1, 6 and 7 of the `Ietf` variant alone**, version 1's fields
+  in the order of Appendix A.1, and milliseconds rounded toward the past
+  (`random_texts_are_read_as_a_second_reading_reads_them`, and the suite's `times` and
+  `choice-times`).
+- **The order, the equality, the hash and the text are the crate's**, and the order is by the
+  octets as unsigned numbers (`the_order_is_by_the_octets_as_unsigned_numbers`,
+  `equality_and_the_hash_are_of_the_octets`, `the_text_is_lower_case_with_hyphens`).
+- **15 octets and 17 are no UUID**, which the crate's `from_slice` refuses and drops none
+  (`octets_of_another_number_than_16_make_no_uuid`).
+- **A list of an option is a set**: one that names a thing twice admits what it would named once
+  (`a_list_that_names_a_thing_twice_admits_what_it_would_named_once`).
+- **Options that admit nothing make no parser**: an empty list, a version above 15, and `versions`
+  beside `variants` without `Ietf` (`an_empty_list_makes_no_parser`,
+  `a_version_that_is_no_version_makes_no_parser`,
+  `versions_beside_variants_without_the_ietf_make_no_parser`).
+- **`variants` is judged before `versions`**, and `versions` refuses a UUID of a variant that has
+  none (`the_variants_are_judged_before_the_versions`).
+- **Two parsers are equal when they admit the same UUIDs**, and an unset `versions` is not every
+  version (`two_parsers_are_equal_when_they_admit_the_same`).
+- **Every read agrees with a second reading** of random texts, written from the layout of the text
+  and from the 128 bits as one number, and no text panics (`tests/second_reading.rs`).
+- **A refusal of the syntax holds nothing of the text**, so it is safe to log
+  (`a_refusal_holds_nothing_of_the_text`).
+- **The errors and their enums, but `Variant`, are `#[non_exhaustive]`**, so that a new reason
+  breaks no caller, and `Variant` is the four there are
+  (`the_errors_and_their_enums_may_gain_a_member`, `the_variants_are_the_four_there_are`).
+- **Every public type is `Send`, `Sync`, `UnwindSafe` and `RefUnwindSafe`**
+  (`the_types_are_send_sync_unwind_safe_and_debug`), and a refusal has no `source`
+  (`a_refusal_is_one_error_with_no_source`).
+- **`UuidParser::ANY` and the builder work in a constant**
+  (`a_parser_and_a_builder_can_be_constants`).
+- **`Cargo.toml` asks for the oldest `uuid` that works, and no feature of it.**
+  `scripts/test-lowest.sh` runs the tests on it
+  (`the_one_dependency_is_the_uuid_crate_with_no_feature`).
