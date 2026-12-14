@@ -39,7 +39,7 @@ const FAMILIES: [(&str, usize); 17] = [
     ("grammar", 452),
     ("lengths", 47),
     ("module-tables", 24),
-    ("octets", 42),
+    ("octets", 165),
     ("options", 114),
     ("rfc-examples", 16),
     ("sampled", 400),
@@ -97,7 +97,7 @@ fn the_port_answers_every_case() {
     assert_eq!(families, BTreeMap::from(FAMILIES));
     assert_eq!(
         (suite.files, suite.cases.len(), ran, skipped),
-        (17, 1690, 1688, 2)
+        (17, 1813, 1811, 2)
     );
     // The README's table of capabilities is held to the cases that mark each.
     let marked = BTreeMap::from([
@@ -106,7 +106,7 @@ fn the_port_answers_every_case() {
     ]);
     assert_eq!(suite.capabilities, marked);
     assert_eq!(
-        octets, 42,
+        octets, 165,
         "the cases of octets are run, and none is skipped"
     );
     assert_eq!(
