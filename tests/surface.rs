@@ -126,5 +126,8 @@ fn the_one_dependency_is_the_uuid_crate_with_no_feature() {
         ["uuid = { version = \"1.6.0\", default-features = false }"]
     );
     assert_eq!(section("dev-dependencies"), ["serde_json = \"1.0.30\""]);
-    assert!(include_str!("../scripts/test-lowest.sh").contains("--precise 1.6.0"));
+    let lowest = include_str!("../scripts/test-lowest.sh");
+    assert!(
+        lowest.contains("uuid --precise 1.6.0") && lowest.contains("serde_json --precise 1.0.30")
+    );
 }
