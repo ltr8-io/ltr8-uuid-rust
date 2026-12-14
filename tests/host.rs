@@ -100,7 +100,8 @@ fn equality_and_the_hash_are_of_the_octets() {
     assert_eq!(set.len(), 2);
 }
 
-/// The crate's own read takes what RFC 9562 refuses, which is why the library reads for itself.
+/// The crate's own reads take what RFC 9562 refuses, which is why the library reads for itself.
+/// Its `serde` feature reads by `parse_str` and is not enabled, so no test reads it.
 #[test]
 fn the_crates_own_read_takes_what_this_one_refuses() {
     for text in [
@@ -109,6 +110,8 @@ fn the_crates_own_read_takes_what_this_one_refuses() {
         "f81d4fae7dec11d0a76500a0c91e6bf6",
     ] {
         assert!(Uuid::parse_str(text).is_ok(), "{text}");
+        assert!(text.parse::<Uuid>().is_ok(), "{text}");
+        assert!(Uuid::try_from(text).is_ok(), "{text}");
         assert!(parse(text).is_err(), "{text}");
     }
 }

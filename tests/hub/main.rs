@@ -136,6 +136,34 @@ fn order_is_by_octets(octets: &[String]) {
     }
 }
 
+/// A suite of another version of the case format is refused, and the message names the one found.
+#[test]
+fn a_suite_of_another_version_is_refused_by_name() {
+    let readme = |line: &str| format!("# The suite\n\n{line}\n\n## The version\n");
+    assert_eq!(
+        suite::check_version(&readme(
+            "The cases are written to version 2 of the case format."
+        )),
+        Ok(())
+    );
+    assert_eq!(
+        suite::check_version(&readme(
+            "The cases are written to version 3 of the case format."
+        )),
+        Err("the suite is of version 3 of the case format, and this reader reads 2".into())
+    );
+    assert_eq!(
+        suite::check_version(&readme(
+            "The cases are written to version 10 of the case format."
+        )),
+        Err("the suite is of version 10 of the case format, and this reader reads 2".into())
+    );
+    assert_eq!(
+        suite::check_version("# The suite\n"),
+        Err("the suite's README states no version of the case format".into())
+    );
+}
+
 /// A suite that is not fetched fails the tests, and is never skipped.
 #[test]
 #[should_panic(expected = "run scripts/fetch-references.sh")]
@@ -364,7 +392,7 @@ fn make(options: &Map<String, Value>) -> Result<Made, String> {
                     .iter()
                     .map(|item| variant_named(item.as_str().ok_or("is no variant")?))
                     .collect();
-                builder.variants(variants?)
+                builder.variants(&variants?)
             }
             "versions" => {
                 let versions: Option<Vec<u8>> = list()?
@@ -373,7 +401,7 @@ fn make(options: &Map<String, Value>) -> Result<Made, String> {
                     .map(|item| item.map(|n| u8::try_from(n).ok()))
                     .collect::<Result<_, _>>()?;
                 match versions {
-                    Some(versions) => builder.versions(versions),
+                    Some(versions) => builder.versions(&versions),
                     None => return Ok(Made::Unspeakable),
                 }
             }

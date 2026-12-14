@@ -79,30 +79,21 @@ fn the_variants_are_the_four_there_are() {
 }
 
 /// A refusal shows what it is once, and has no other error under it, so a walk of the chain does
-/// not print it twice. Its message is the library's own and holds no text.
+/// not print it twice. The messages are held whole in `tests/messages.rs`.
 #[test]
 fn a_refusal_is_one_error_with_no_source() {
     let refusal = parse("f81d4fae-7dec").expect_err("refused");
-    assert_eq!(
-        refusal.to_string(),
-        "the text ends at byte 13, before its 36 do"
-    );
     assert!(refusal.source().is_none());
     let parser = UuidParser::builder()
-        .versions([4])
+        .versions(&[4])
         .build()
         .expect("a parser");
     let refusal = parser.parse(TEXT).expect_err("refused");
-    assert_eq!(
-        refusal.to_string(),
-        "the version is not one of the parser's versions"
-    );
     assert!(refusal.source().is_none());
     let built = UuidParser::builder()
-        .variants([])
+        .variants(&[])
         .build()
         .expect_err("refused");
-    assert_eq!(built.to_string(), "variants is empty, so it admits nothing");
     assert!(built.source().is_none());
 }
 
@@ -134,6 +125,6 @@ fn the_one_dependency_is_the_uuid_crate_with_no_feature() {
         section("dependencies"),
         ["uuid = { version = \"1.6.0\", default-features = false }"]
     );
-    assert_eq!(section("dev-dependencies"), ["serde_json = \"1\""]);
+    assert_eq!(section("dev-dependencies"), ["serde_json = \"1.0.30\""]);
     assert!(include_str!("../scripts/test-lowest.sh").contains("--precise 1.6.0"));
 }

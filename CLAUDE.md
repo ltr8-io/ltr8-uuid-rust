@@ -47,10 +47,12 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps
 cargo build --locked --target thumbv7m-none-eabi    # a target with no standard library
-./scripts/test-lowest.sh    # the tests, on the oldest dependency that Cargo.toml admits
+./scripts/test-lowest.sh    # the tests, on the oldest dependencies that Cargo.toml admits
+./scripts/test-newest.sh    # on the newest uuid, in the job of stable Rust alone
 ```
 
-CI runs the job on Rust 1.85, the oldest `Cargo.toml` admits, and on the newest released. The
+The last step needs a Rust that the newest `uuid` builds on, so it is not run on 1.85. CI runs the
+job on Rust 1.85, the oldest `Cargo.toml` admits, and on the newest released. The
 toolchains come from the `rustup` on the runner, and no action but the checkout is used. A
 toolchain is named on the command line to run another than the default: `cargo +1.85 test`.
 
@@ -100,7 +102,7 @@ permanent. The steps are not written yet.
 ## Conventions
 
 - `uuid` is the only runtime dependency, with its default features off, and `serde_json` the only
-  dev-dependency. The version of each is the oldest that works.
+  dev-dependency. The version of each is the oldest that works: 1.6.0 and 1.0.30.
 - No unsafe code, which `Cargo.toml` forbids. `#![no_std]`, and no use of `alloc` either.
 - **A comment says why, never what.** Present tense, current contract: no dates, no "used to", no
   "no longer". An edit deletes the comments it makes untrue. The public surface is the one place a
@@ -128,8 +130,16 @@ Each is easy to break silently; the test that holds it is named.
 - **One text form is read**, with no braces, no `urn:uuid:` and no form without hyphens, though the
   crate's own read takes them (`the_crates_own_read_takes_what_this_one_refuses`). The library never
   calls the crate's `parse_str`.
-- **A read costs the same whatever the length of the text**: no byte past the 37th is looked at
-  (`the_cost_of_a_read_does_not_grow_with_the_text`).
+- **A read costs the same whatever the length of the text**: `UuidParser::parse` gives `read` the
+  first 37 bytes at most, and `read` asserts that it has no more, so that a test builds with the
+  assertion on (`a_text_of_any_size_is_judged_by_its_first_37_bytes`).
+- **A refusal says what it says, and holds nothing of the text**: each message and each `Debug` is
+  compared whole, and a parser and a builder show their lists and not the bits that hold them
+  (`a_refusal_of_the_syntax_says_what_and_where_and_nothing_of_the_text`,
+  `a_refusal_of_an_option_names_the_option_and_holds_the_uuid`, `a_build_refusal_says_why`,
+  `a_parser_shows_its_lists`).
+- **The reader of the suite names the version of the case format it found**, when it is not the one
+  it reads (`a_suite_of_another_version_is_refused_by_name`).
 - **A UUID in a larger text is read from a slice of it**, and an index counts from the slice's start
   (`a_range_of_a_larger_text_is_read_as_if_it_were_alone`).
 - **The version is answered in the `Ietf` variant alone**, and the Nil and Max UUIDs have none
@@ -155,16 +165,19 @@ Each is easy to break silently; the test that holds it is named.
   version (`two_parsers_are_equal_when_they_admit_the_same`).
 - **Every read agrees with a second reading** of random texts, written from the layout of the text
   and from the 128 bits as one number, and no text panics (`tests/second_reading.rs`).
-- **A refusal of the syntax holds nothing of the text**, so it is safe to log
-  (`a_refusal_holds_nothing_of_the_text`).
-- **The errors and their enums, but `Variant`, are `#[non_exhaustive]`**, so that a new reason
-  breaks no caller, and `Variant` is the four there are
+- **`UuidError`, `Reason` and `Constraint` are `#[non_exhaustive]`**, so that a new reason breaks no
+  caller, and so are the two variants of `UuidError`, which a `compile_fail` doctest on the type
+  holds: a program cannot make one. `BuildError` is no enum, and its private field does the same
+  work, held by a `compile_fail` doctest on it. `Variant` is the four there are, and is not
   (`the_errors_and_their_enums_may_gain_a_member`, `the_variants_are_the_four_there_are`).
 - **Every public type is `Send`, `Sync`, `UnwindSafe` and `RefUnwindSafe`**
   (`the_types_are_send_sync_unwind_safe_and_debug`), and a refusal has no `source`
   (`a_refusal_is_one_error_with_no_source`).
-- **`UuidParser::ANY` and the builder work in a constant**
-  (`a_parser_and_a_builder_can_be_constants`).
+- **`UuidParser::ANY`, the builder and its setters work in a constant**, so that a parser with
+  options is a `static` (`a_parser_and_a_builder_can_be_constants`,
+  `a_parser_with_options_can_be_a_static`).
+- **A list given twice to a setter replaces the first**, for each setter
+  (`a_list_given_twice_replaces_the_first`).
 - **`Cargo.toml` asks for the oldest `uuid` that works, and no feature of it.**
   `scripts/test-lowest.sh` runs the tests on it
   (`the_one_dependency_is_the_uuid_crate_with_no_feature`).

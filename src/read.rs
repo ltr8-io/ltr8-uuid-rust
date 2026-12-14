@@ -12,6 +12,8 @@ const HYPHENS: [usize; 4] = [8, 13, 18, 23];
 /// before a refusal's index is then ASCII. The platform's own read is not used: it takes braces,
 /// `urn:uuid:` and the digits with no hyphens.
 pub(crate) fn read(text: &[u8]) -> Result<Uuid, UuidError> {
+    // The read is given the first 37 bytes at most, so the cost of a text is not its size.
+    debug_assert!(text.len() <= 37, "a read is given more than 37 bytes");
     let mut octets = [0u8; 16];
     let mut half = None;
     let mut next = 0;

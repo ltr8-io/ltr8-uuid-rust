@@ -1,3 +1,5 @@
+use core::fmt;
+
 use uuid::Uuid;
 
 use crate::error::{BuildError, Constraint, UuidError};
@@ -14,12 +16,49 @@ const ALL_VARIANTS: u8 = 0b1111;
 /// makes no parser. Two parsers are equal when they admit the same UUIDs, whatever order or
 /// repetition their lists had, and a `versions` that is not given is not one that lists every
 /// version: it also admits a UUID of a variant that has none.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct UuidParser {
     /// The bits of [`Variant::bit`], all four where no list is given.
     variants: u8,
     /// The versions listed, as the bits 0 to 15, or `None` where no list is given.
     versions: Option<u16>,
+}
+
+/// A set of variants, shown as the list it was made from.
+struct Variants(u8);
+
+impl fmt::Debug for Variants {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let all = [
+            Variant::NcsCompatible,
+            Variant::Ietf,
+            Variant::MicrosoftCompatible,
+            Variant::ReservedFuture,
+        ];
+        f.debug_list()
+            .entries(all.iter().filter(|variant| self.0 & variant.bit() != 0))
+            .finish()
+    }
+}
+
+/// A set of versions, shown as the list it was made from.
+struct Versions(u16);
+
+impl fmt::Debug for Versions {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_list()
+            .entries((0..16u8).filter(|version| (self.0 >> version) & 1 == 1))
+            .finish()
+    }
+}
+
+impl fmt::Debug for UuidParser {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("UuidParser")
+            .field("variants", &Variants(self.variants))
+            .field("versions", &self.versions.map(Versions))
+            .finish()
+    }
 }
 
 impl UuidParser {
@@ -54,7 +93,9 @@ impl UuidParser {
     ///
     /// The text is no UUID, or its UUID is one the options refuse.
     pub fn parse<T: AsRef<[u8]> + ?Sized>(&self, text: &T) -> Result<Uuid, UuidError> {
-        let uuid = read(text.as_ref())?;
+        // The text is judged by its first 37 bytes at most, so no more is given to the read.
+        let text = text.as_ref();
+        let uuid = read(&text[..text.len().min(37)])?;
         match self.refuses(uuid) {
             Some(constraint) => Err(UuidError::Constraint { constraint, uuid }),
             None => Ok(uuid),
@@ -79,7 +120,7 @@ impl UuidParser {
 /// Builds a [`UuidParser`].
 ///
 /// A list given twice replaces the first: the last is the one that counts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
 pub struct UuidParserBuilder {
     variants: Option<u8>,
     versions: Option<u16>,
@@ -87,15 +128,27 @@ pub struct UuidParserBuilder {
     out_of_range: bool,
 }
 
+impl fmt::Debug for UuidParserBuilder {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("UuidParserBuilder")
+            .field("variants", &self.variants.map(Variants))
+            .field("versions", &self.versions.map(Versions))
+            .field("out_of_range", &self.out_of_range)
+            .finish()
+    }
+}
+
 impl UuidParserBuilder {
     /// Admits the UUIDs of the variants listed, and no others.
     #[must_use]
-    pub fn variants(mut self, variants: impl IntoIterator<Item = Variant>) -> Self {
-        self.variants = Some(
-            variants
-                .into_iter()
-                .fold(0, |set, variant| set | variant.bit()),
-        );
+    pub const fn variants(mut self, variants: &[Variant]) -> Self {
+        let mut set = 0;
+        let mut at = 0;
+        while at < variants.len() {
+            set |= variants[at].bit();
+            at += 1;
+        }
+        self.variants = Some(set);
         self
     }
 
@@ -104,15 +157,17 @@ impl UuidParserBuilder {
     /// A version is 0 to 15. One above that makes no parser, and so does a list given while
     /// [`variants`](Self::variants) is given without `Ietf`, since nothing would be admitted.
     #[must_use]
-    pub fn versions(mut self, versions: impl IntoIterator<Item = u8>) -> Self {
+    pub const fn versions(mut self, versions: &[u8]) -> Self {
         let mut set = 0u16;
         self.out_of_range = false;
-        for version in versions {
-            if version > 15 {
+        let mut at = 0;
+        while at < versions.len() {
+            if versions[at] > 15 {
                 self.out_of_range = true;
             } else {
-                set |= 1 << version;
+                set |= 1 << versions[at];
             }
+            at += 1;
         }
         self.versions = Some(set);
         self

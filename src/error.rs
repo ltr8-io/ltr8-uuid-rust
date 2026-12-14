@@ -31,6 +31,19 @@ pub enum Constraint {
 ///
 /// A refusal for the syntax holds nothing of the text, so it is safe to log. One for an option
 /// holds the UUID that was read.
+///
+/// Both variants are `#[non_exhaustive]`, so that a member can be added to either, and a program
+/// cannot make one:
+///
+/// ```compile_fail,E0639
+/// use ltr8_uuid::{Reason, UuidError};
+/// let _ = UuidError::Syntax { reason: Reason::Length, index: 0 };
+/// ```
+///
+/// ```compile_fail,E0639
+/// use ltr8_uuid::{Constraint, Uuid, UuidError};
+/// let _ = UuidError::Constraint { constraint: Constraint::Variants, uuid: Uuid::nil() };
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum UuidError {
@@ -59,7 +72,7 @@ impl fmt::Display for UuidError {
                 Reason::Digit => write!(f, "no hexadecimal digit at byte {index}"),
                 Reason::Separator => write!(f, "no hyphen at byte {index}"),
                 Reason::Length if *index < 36 => {
-                    write!(f, "the text ends at byte {index}, before its 36 do")
+                    write!(f, "the text ends at byte {index}, and a UUID has 36")
                 }
                 Reason::Length => f.write_str("the text is longer than 36 bytes"),
             },
@@ -74,6 +87,12 @@ impl fmt::Display for UuidError {
 impl Error for UuidError {}
 
 /// Options that make no parser. Its message says why.
+///
+/// Its field is private, so that a program cannot make one, and a reason can be added:
+///
+/// ```compile_fail,E0423
+/// let _ = ltr8_uuid::BuildError("no reason");
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct BuildError(pub(crate) &'static str);
 

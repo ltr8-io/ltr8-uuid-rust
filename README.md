@@ -34,12 +34,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 A UUID is the [`uuid`](https://crates.io/crates/uuid) crate's `Uuid`, which holds any 128 bits and
 is exported as `ltr8_uuid::Uuid`. The library defines no type for one. It reads the text itself,
-since the crate's own read takes forms that RFC 9562 does not: braces, `urn:uuid:`, and the digits
-with no hyphens. What the crate answers rightly it keeps: the text is its `Display`, in lower case,
-the octets are `as_bytes`, and a UUID from octets is `Uuid::from_bytes` or `Uuid::from_slice`,
-which refuses any number but 16. Equality, the hash and the order are the crate's, and the order is
-that of the 16 octets as unsigned numbers, the first the most significant, which is the order of the
-lower-case text.
+since the crate's own reads take forms that RFC 9562 does not: braces, `urn:uuid:`, and the digits
+with no hyphens. Those reads are `Uuid::parse_str`, `str::parse::<Uuid>()`, `Uuid::try_from` of a
+`&str`, and `Deserialize` with the crate's `serde` feature, which this library does not enable.
+Each was run, and each takes all three. A program that wants RFC 9562's form alone reads with
+`ltr8_uuid::parse` and not with those.
+
+What the crate answers rightly it keeps: the text is its `Display`, in lower case, the octets are
+`as_bytes`, and a UUID from octets is `Uuid::from_bytes` or `Uuid::from_slice`, which refuses any
+number but 16. Equality, the hash and the order are the crate's, and the order is that of the 16
+octets as unsigned numbers, the first the most significant, which is the order of the lower-case
+text.
 
 ## The public surface
 
@@ -49,7 +54,7 @@ lower-case text.
 | `parse(text)` | Reads the text of a UUID, or refuses it with a `UuidError` |
 | `UuidParser::ANY` | The parser of every UUID, which `parse` reads with |
 | `UuidParser::builder()` | Begins a parser that admits some variants and versions alone |
-| `UuidParserBuilder::variants(..)`, `versions(..)`, `build()` | The options, and the parser or a `BuildError` |
+| `UuidParserBuilder::variants(&[..])`, `versions(&[..])`, `build()` | The options, each a `const fn`, and the parser or a `BuildError` |
 | `UuidParser::parse(text)` | Reads the text, and refuses a UUID the options leave out |
 | `variant(id)` | The `Variant`: `NcsCompatible`, `Ietf`, `MicrosoftCompatible` or `ReservedFuture` |
 | `version(id)` | The version, 0 to 15, in the `Ietf` variant alone, and `None` in any other |
@@ -115,21 +120,26 @@ of the syntax holds nothing of the text, so it is safe to log. These enums may g
 ```rust
 use ltr8_uuid::{Constraint, UuidError, UuidParser, Variant};
 
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-let random = UuidParser::builder().variants([Variant::Ietf]).versions([4, 7]).build()?;
-assert!(random.parse("919108f7-52d1-4320-9bac-f847db4148a8").is_ok()); // version 4
+// A parser with options is built where the program is compiled, and held in a `static`.
+static RANDOM: UuidParser =
+    match UuidParser::builder().variants(&[Variant::Ietf]).versions(&[4, 7]).build() {
+        Ok(parser) => parser,
+        Err(_) => panic!("no such parser"),
+    };
 
-// A UUID of another version is refused for the option, and names the UUID.
-let refusal = random.parse("c232ab00-9414-11ec-b3c8-9f6bdeced846").unwrap_err();
-assert!(matches!(refusal, UuidError::Constraint { constraint: Constraint::Versions, .. }));
+fn main() {
+    assert!(RANDOM.parse("919108f7-52d1-4320-9bac-f847db4148a8").is_ok()); // version 4
 
-// The Nil UUID has no version, so `versions` refuses it. `variants` is judged first.
-assert!(random.parse("00000000-0000-0000-0000-000000000000").is_err());
+    // A UUID of another version is refused for the option, and names the UUID.
+    let refusal = RANDOM.parse("c232ab00-9414-11ec-b3c8-9f6bdeced846").unwrap_err();
+    assert!(matches!(refusal, UuidError::Constraint { constraint: Constraint::Versions, .. }));
 
-// A list admits what it holds, so an empty one admits nothing and makes no parser.
-assert!(UuidParser::builder().versions([]).build().is_err());
-# Ok(())
-# }
+    // The Nil UUID has no version, so `versions` refuses it. `variants` is judged first.
+    assert!(RANDOM.parse("00000000-0000-0000-0000-000000000000").is_err());
+
+    // A list admits what it holds, so an empty one admits nothing and makes no parser.
+    assert!(UuidParser::builder().versions(&[]).build().is_err());
+}
 ```
 
 An option that is not given admits every UUID. A list is a set: one that names a version twice
@@ -143,14 +153,16 @@ make no parser, and `build` refuses them with a `BuildError`:
 A `variants` refuses a UUID of a variant it leaves out, and is judged first. A `versions` refuses
 a UUID of a variant that has no version, and one whose version it leaves out. Two parsers are equal
 when they admit the same UUIDs. `UuidParser::ANY` and the builder are constants, so a program can
-hold either in a `static`.
+hold either in a `static`, as the example above does.
 
 ## Requirements
 
 - Rust 1.85 or later. The library needs neither the standard library nor `alloc`.
 - One dependency, [`uuid`](https://crates.io/crates/uuid), at 1.6.0 or later, with none of its
   features. The 1.6.0 is the first whose `Uuid::max` needs no feature. The newest that builds on
-  Rust 1.85 is 1.26.1.
+  Rust 1.85 is 1.26.1. A program of edition 2021 on Rust 1.85 may be given a newer one, which
+  needs a newer Rust, since that edition's resolver does not read `rust-version`. Running
+  `cargo update uuid --precise 1.26.1` holds it back.
 
 ## Building
 
@@ -161,7 +173,8 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps
 cargo build --locked --target thumbv7m-none-eabi
-./scripts/test-lowest.sh    # the tests, on the oldest dependency that Cargo.toml admits
+./scripts/test-lowest.sh    # the tests, on the oldest dependencies that Cargo.toml admits
+./scripts/test-newest.sh    # the tests, on the newest uuid; Rust 1.85 cannot build it
 ```
 
 The build is for a target that has no standard library. `rustup target add thumbv7m-none-eabi`

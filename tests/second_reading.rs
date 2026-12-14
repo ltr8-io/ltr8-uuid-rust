@@ -216,10 +216,10 @@ fn random_options_admit_what_a_second_reading_admits() {
         });
         let mut builder = UuidParser::builder();
         if let Some(variants) = &variants {
-            builder = builder.variants(variants.iter().copied());
+            builder = builder.variants(variants);
         }
         if let Some(versions) = &versions {
-            builder = builder.versions(versions.iter().copied());
+            builder = builder.versions(versions);
         }
         let makes_none = variants.as_ref().is_some_and(Vec::is_empty)
             || versions

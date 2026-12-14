@@ -1,8 +1,6 @@
 //! What the suite cannot hold of a read: a range of a larger text, a text of any size, and a text
 //! that is not UTF-8.
 
-use std::time::Instant;
-
 use ltr8_uuid::{Reason, Uuid, UuidError, UuidParser};
 
 const TEXT: &str = "f81d4fae-7dec-11d0-a765-00a0c91e6bf6";
@@ -60,22 +58,34 @@ fn a_range_of_a_larger_text_is_read_as_if_it_were_alone() {
     assert_eq!(parse(&larger), syntax(Reason::Separator, 8));
 }
 
-/// A text of any number of octets is judged by its first 37 at most, so the cost of a read does not
-/// grow with the text. A text of 64 MiB is read a thousand times in a second, which a read of its
-/// every byte would not manage even in a release build.
+/// A text of any size is judged by its first 37 bytes at most, so the cost of a read is not the
+/// size of the text. The read is given no more than 37 bytes, and asserts so in a build with
+/// assertions, which a test is: a read that was given the whole text would fail here.
 #[test]
-fn the_cost_of_a_read_does_not_grow_with_the_text() {
-    let mut huge = vec![b'0'; 64 << 20];
-    huge[..TEXT.len()].copy_from_slice(TEXT.as_bytes());
+fn a_text_of_any_size_is_judged_by_its_first_37_bytes() {
     let parser = UuidParser::ANY;
-    let began = Instant::now();
-    for _ in 0..1000 {
-        assert_eq!(parse_with(&parser, &huge), syntax(Reason::Length, 36));
-        assert!(began.elapsed().as_secs_f64() < 1.0, "{:?}", began.elapsed());
+    for size in [37, 38, 4096, 1 << 20, 64 << 20] {
+        let mut text = vec![b'0'; size];
+        text[..TEXT.len()].copy_from_slice(TEXT.as_bytes());
+        assert_eq!(
+            parse_with(&parser, &text),
+            syntax(Reason::Length, 36),
+            "{size}"
+        );
+        // A fault past the 37th byte is not looked for, and one before it is found.
+        text[40.min(size - 1)] = b'z';
+        assert_eq!(
+            parse_with(&parser, &text),
+            syntax(Reason::Length, 36),
+            "{size}"
+        );
+        text[3] = b'z';
+        assert_eq!(
+            parse_with(&parser, &text),
+            syntax(Reason::Digit, 3),
+            "{size}"
+        );
     }
-    // A fault early in a huge text is found at once too.
-    huge[3] = b'z';
-    assert_eq!(parse_with(&parser, &huge), syntax(Reason::Digit, 3));
 }
 
 /// The bytes of a text are read as they are, and every byte beyond ASCII is out of place. The three
@@ -120,17 +130,4 @@ fn the_length_is_refused_only_where_every_byte_is_in_place() {
     );
     // `1-2-3-4-5` is refused for a digit at 1, a hyphen where a digit belongs.
     assert_eq!(parse("1-2-3-4-5"), syntax(Reason::Digit, 1));
-}
-
-/// A refusal's message is the library's own, and holds nothing of the text.
-#[test]
-fn a_refusal_holds_nothing_of_the_text() {
-    let secret = "f81d4fae-7dec-11d0-a765-00a0c91e6bfz";
-    let refusal = ltr8_uuid::parse(secret).expect_err("refused");
-    let message = refusal.to_string();
-    assert!(
-        !message.contains("z") && !message.contains("f81d"),
-        "{message}"
-    );
-    assert!(format!("{refusal:?}").len() < 80);
 }

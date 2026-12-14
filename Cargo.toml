@@ -20,7 +20,7 @@ uuid = { version = "1.6.0", default-features = false }
 
 [dev-dependencies]
 # Reads the hub's conformance suite.
-serde_json = "1"
+serde_json = "1.0.30"
 
 [lints.rust]
 missing_debug_implementations = "deny"

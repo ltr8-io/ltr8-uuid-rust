@@ -8,6 +8,7 @@ use std::{env, fs};
 use serde_json::{Map, Value};
 
 const VERSION: &str = "The cases are written to version 2 of the case format.";
+const VERSION_START: &str = "The cases are written to version ";
 
 pub struct Case {
     pub id: String,
@@ -74,12 +75,28 @@ pub fn cases_in(root: &Path) -> PathBuf {
     cases
 }
 
+/// The line that states the version of the case format, which must be the one this reader reads.
+pub fn check_version(contract: &str) -> Result<(), String> {
+    let mut stated = contract
+        .lines()
+        .filter(|line| line.starts_with(VERSION_START));
+    match stated.next() {
+        Some(VERSION) => Ok(()),
+        Some(line) => {
+            let found = line[VERSION_START.len()..].split(' ').next().unwrap_or("");
+            Err(format!(
+                "the suite is of version {found} of the case format, and this reader reads 2"
+            ))
+        }
+        None => Err("the suite's README states no version of the case format".into()),
+    }
+}
+
 pub fn read(directory: &Path) -> Suite {
     let contract = fs::read_to_string(directory.join("README.md")).expect("the suite's README");
-    assert!(
-        contract.lines().any(|line| line == VERSION),
-        "the suite is of a version this reader does not read: it reads 2"
-    );
+    if let Err(fault) = check_version(&contract) {
+        panic!("{fault}");
+    }
     let mut suite = Suite {
         files: 0,
         cases: Vec::new(),

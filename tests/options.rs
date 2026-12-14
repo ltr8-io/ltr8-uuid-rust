@@ -8,6 +8,7 @@ const V4: &str = "919108f7-52d1-4320-9bac-f847db4148a8";
 const V7: &str = "017f22e2-79b0-7cc3-98c4-dc0c0c07398f";
 const NIL: &str = "00000000-0000-0000-0000-000000000000";
 const MAX: &str = "ffffffff-ffff-ffff-ffff-ffffffffffff";
+const ALL_VERSIONS: [u8; 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
 const MICROSOFT: &str = "f81d4fae-7dec-11d0-c765-00a0c91e6bf6";
 
 fn constraint(parser: &UuidParser, text: &str) -> Option<Constraint> {
@@ -22,13 +23,13 @@ fn constraint(parser: &UuidParser, text: &str) -> Option<Constraint> {
 #[test]
 fn a_list_that_names_a_thing_twice_admits_what_it_would_named_once() {
     let once = UuidParser::builder()
-        .variants([Variant::Ietf])
-        .versions([4])
+        .variants(&[Variant::Ietf])
+        .versions(&[4])
         .build()
         .expect("a parser");
     let twice = UuidParser::builder()
-        .variants([Variant::Ietf, Variant::Ietf])
-        .versions([4, 4, 4])
+        .variants(&[Variant::Ietf, Variant::Ietf])
+        .versions(&[4, 4, 4])
         .build()
         .expect("a parser");
     assert_eq!(once, twice);
@@ -50,22 +51,19 @@ fn a_version_that_is_no_version_makes_no_parser() {
         vec![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
     ] {
         assert!(
-            UuidParser::builder()
-                .versions(versions.clone())
-                .build()
-                .is_err(),
+            UuidParser::builder().versions(&versions).build().is_err(),
             "{versions:?}"
         );
     }
     let every = UuidParser::builder()
-        .versions(0..=15)
+        .versions(&ALL_VERSIONS)
         .build()
         .expect("a parser");
     assert!(every.parse(V4).is_ok() && every.parse(V7).is_ok());
     // 0 and 15 are versions, though the RFC gives them no meaning.
-    assert!(UuidParser::builder().versions([0, 15]).build().is_ok());
+    assert!(UuidParser::builder().versions(&[0, 15]).build().is_ok());
     // A list given again replaces the first, and the last version it had out of range is not kept.
-    let replaced = UuidParser::builder().versions([16]).versions([4]).build();
+    let replaced = UuidParser::builder().versions(&[16]).versions(&[4]).build();
     assert_eq!(replaced.map(|parser| parser.parse(V4).is_ok()), Ok(true));
 }
 
@@ -73,20 +71,19 @@ fn a_version_that_is_no_version_makes_no_parser() {
 /// whatever stands beside it.
 #[test]
 fn an_empty_list_makes_no_parser() {
-    let none = || std::iter::empty::<u8>();
-    assert!(UuidParser::builder().variants([]).build().is_err());
-    assert!(UuidParser::builder().versions(none()).build().is_err());
+    assert!(UuidParser::builder().variants(&[]).build().is_err());
+    assert!(UuidParser::builder().versions(&[]).build().is_err());
     assert!(
         UuidParser::builder()
-            .variants([])
-            .versions([4])
+            .variants(&[])
+            .versions(&[4])
             .build()
             .is_err()
     );
     assert!(
         UuidParser::builder()
-            .variants([Variant::Ietf])
-            .versions(none())
+            .variants(&[Variant::Ietf])
+            .versions(&[])
             .build()
             .is_err()
     );
@@ -102,14 +99,14 @@ fn versions_beside_variants_without_the_ietf_make_no_parser() {
         vec![Variant::MicrosoftCompatible, Variant::ReservedFuture],
     ] {
         let built = UuidParser::builder()
-            .variants(variants.clone())
-            .versions([4])
+            .variants(&variants)
+            .versions(&[4])
             .build();
         assert!(built.is_err(), "{variants:?}");
     }
     let built = UuidParser::builder()
-        .variants([Variant::Ietf, Variant::ReservedFuture])
-        .versions([4])
+        .variants(&[Variant::Ietf, Variant::ReservedFuture])
+        .versions(&[4])
         .build();
     assert!(built.is_ok());
 }
@@ -119,8 +116,8 @@ fn versions_beside_variants_without_the_ietf_make_no_parser() {
 #[test]
 fn the_variants_are_judged_before_the_versions() {
     let both = UuidParser::builder()
-        .variants([Variant::Ietf, Variant::NcsCompatible])
-        .versions([4])
+        .variants(&[Variant::Ietf, Variant::NcsCompatible])
+        .versions(&[4])
         .build()
         .expect("a parser");
     assert_eq!(constraint(&both, V4), None);
@@ -129,7 +126,7 @@ fn the_variants_are_judged_before_the_versions() {
     assert_eq!(constraint(&both, MAX), Some(Constraint::Variants));
     assert_eq!(constraint(&both, MICROSOFT), Some(Constraint::Variants));
     let only = UuidParser::builder()
-        .versions([4])
+        .versions(&[4])
         .build()
         .expect("a parser");
     assert_eq!(constraint(&only, MAX), Some(Constraint::Versions));
@@ -141,7 +138,7 @@ fn the_variants_are_judged_before_the_versions() {
 #[test]
 fn the_refusal_of_an_option_holds_the_uuid() {
     let parser = UuidParser::builder()
-        .versions([4])
+        .versions(&[4])
         .build()
         .expect("a parser");
     let Err(UuidError::Constraint { uuid, .. }) = parser.parse(V7) else {
@@ -159,16 +156,16 @@ fn the_refusal_of_an_option_holds_the_uuid() {
 #[test]
 fn two_parsers_are_equal_when_they_admit_the_same() {
     let a = UuidParser::builder()
-        .variants([Variant::Ietf, Variant::NcsCompatible])
-        .versions([4, 7])
+        .variants(&[Variant::Ietf, Variant::NcsCompatible])
+        .versions(&[4, 7])
         .build();
     let b = UuidParser::builder()
-        .variants([Variant::NcsCompatible, Variant::Ietf])
-        .versions([7, 4, 7])
+        .variants(&[Variant::NcsCompatible, Variant::Ietf])
+        .versions(&[7, 4, 7])
         .build();
     assert_eq!(a, b);
     let every_variant = UuidParser::builder()
-        .variants([
+        .variants(&[
             Variant::NcsCompatible,
             Variant::Ietf,
             Variant::MicrosoftCompatible,
@@ -177,7 +174,7 @@ fn two_parsers_are_equal_when_they_admit_the_same() {
         .build();
     assert_eq!(every_variant, Ok(UuidParser::ANY));
     let every_version = UuidParser::builder()
-        .versions(0..=15)
+        .versions(&ALL_VERSIONS)
         .build()
         .expect("a parser");
     assert_ne!(every_version, UuidParser::ANY);
@@ -185,15 +182,68 @@ fn two_parsers_are_equal_when_they_admit_the_same() {
     assert_ne!(
         a,
         UuidParser::builder()
-            .variants([Variant::Ietf])
-            .versions([4, 7])
+            .variants(&[Variant::Ietf])
+            .versions(&[4, 7])
             .build()
     );
     assert_ne!(
         a,
         UuidParser::builder()
-            .variants([Variant::Ietf, Variant::NcsCompatible])
-            .versions([4])
+            .variants(&[Variant::Ietf, Variant::NcsCompatible])
+            .versions(&[4])
             .build()
     );
+}
+
+/// A list given twice replaces the first, for each setter, by two lists that are valid and differ.
+#[test]
+fn a_list_given_twice_replaces_the_first() {
+    let variants = UuidParser::builder()
+        .variants(&[Variant::Ietf])
+        .variants(&[Variant::NcsCompatible])
+        .build()
+        .expect("a parser");
+    assert_eq!(constraint(&variants, V4), Some(Constraint::Variants));
+    assert_eq!(constraint(&variants, NIL), None);
+    assert_eq!(
+        Ok(variants),
+        UuidParser::builder()
+            .variants(&[Variant::NcsCompatible])
+            .build()
+    );
+    let versions = UuidParser::builder()
+        .versions(&[4])
+        .versions(&[7])
+        .build()
+        .expect("a parser");
+    assert_eq!(constraint(&versions, V4), Some(Constraint::Versions));
+    assert_eq!(constraint(&versions, V7), None);
+    assert_eq!(Ok(versions), UuidParser::builder().versions(&[7]).build());
+}
+
+/// A parser with options is built where the program is compiled, and held in a `static`.
+static RANDOM: UuidParser = match UuidParser::builder()
+    .variants(&[Variant::Ietf])
+    .versions(&[4, 7])
+    .build()
+{
+    Ok(parser) => parser,
+    Err(_) => panic!("no such parser"),
+};
+
+#[test]
+fn a_parser_with_options_can_be_a_static() {
+    assert!(RANDOM.parse(V4).is_ok() && RANDOM.parse(V7).is_ok());
+    assert_eq!(constraint(&RANDOM, NIL), Some(Constraint::Variants));
+    assert_eq!(
+        Ok(RANDOM),
+        UuidParser::builder()
+            .variants(&[Variant::Ietf])
+            .versions(&[7, 4])
+            .build()
+    );
+    // The same options that no parser has are refused in a constant too.
+    const REFUSED: Result<UuidParser, ltr8_uuid::BuildError> =
+        UuidParser::builder().versions(&[16]).build();
+    assert!(REFUSED.is_err());
 }

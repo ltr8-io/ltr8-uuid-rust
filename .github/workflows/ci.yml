@@ -55,3 +55,8 @@ jobs:
 
       - name: Test on the oldest dependencies
         run: ./scripts/test-lowest.sh
+
+      # The newest uuid needs a Rust newer than 1.85, which the other job has not.
+      - name: Test on the newest dependency
+        if: matrix.rust == 'stable'
+        run: ./scripts/test-newest.sh
