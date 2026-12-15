@@ -7,9 +7,7 @@ What each version of `ltr8-uuid` changed. The versions are the project's, the sa
 - Changed: a refusal holds nothing of the input (Refs ltr8-io/ltr8-uuid#35). `UuidError::Constraint`
   has no `uuid` field: it names the option alone. A caller who wants the UUID reads the text with
   `parse`.
-- The crate does not depend on `ltr8-unicode-units` (Refs ltr8-io/ltr8-uuid#32): it counts no text
-  and quotes none. Its limits and its refusals state bytes, as the form's every byte before a
-  refusal's index is ASCII.
+- Changed: the message of a refusal for a text longer than 36 bytes states its index, `at byte 36`.
 
 - Added: the text of a UUID read strictly, RFC 9562's one form of 36 bytes, with a refusal that
   gives a reason and an index, as `parse` and as a `UuidParser`. A parser may admit some variants

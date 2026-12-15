@@ -75,7 +75,7 @@ impl fmt::Display for UuidError {
                 Reason::Length if *index < 36 => {
                     write!(f, "the text ends at byte {index}, and a UUID has 36")
                 }
-                Reason::Length => f.write_str("the text is longer than 36 bytes"),
+                Reason::Length => write!(f, "the text is longer than 36 bytes, at byte {index}"),
             },
             Self::Constraint { constraint, .. } => f.write_str(match constraint {
                 Constraint::Variants => "the variant is not one of the parser's variants",
