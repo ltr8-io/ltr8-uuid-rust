@@ -112,8 +112,9 @@ it for a digit at 0. Every byte before the index is ASCII, so the index is the s
 language of the project, whatever unit it counts. A byte beyond ASCII is never a digit nor a hyphen.
 
 The reason and the index are the same in every port, and the message is this port's own. A refusal
-of the syntax holds nothing of the text, so it is safe to log. These enums may gain a member, so a
-`match` has an arm for the rest. To ask only whether a text is a UUID, `.is_ok()` answers.
+of the syntax holds nothing of the text, so it is safe to log. A minor version may add a reason or a
+constraint; a caller that matches every one keeps a default arm. To ask only whether a text is a
+UUID, `.is_ok()` answers.
 
 ## A parser of some variants and versions
 

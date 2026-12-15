@@ -5,6 +5,8 @@ use uuid::Uuid;
 
 /// Why a text is refused as no UUID.
 ///
+/// A minor version may add a reason; a caller that matches every reason keeps a default arm.
+///
 /// A reason and its index are the same in every port of the project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -18,6 +20,8 @@ pub enum Reason {
 }
 
 /// The option that a UUID breaks.
+///
+/// A minor version may add a constraint; a caller that matches every one keeps a default arm.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Constraint {
