@@ -134,10 +134,11 @@ Each is easy to break silently; the test that holds it is named.
 - **A read costs the same whatever the length of the text**: `UuidParser::parse` gives `read` the
   first 37 bytes at most, and `read` asserts that it has no more, so that a test builds with the
   assertion on (`a_text_of_any_size_is_judged_by_its_first_37_bytes`).
-- **A refusal says what it says, and holds nothing of the text**: each message and each `Debug` is
+- **A refusal says what it says, and holds nothing of the input**: each message and each `Debug` is
   compared whole, and a parser and a builder show their lists and not the bits that hold them
   (`a_refusal_of_the_syntax_says_what_and_where_and_nothing_of_the_text`,
-  `a_refusal_of_an_option_names_the_option_and_holds_the_uuid`, `a_build_refusal_says_why`,
+  `a_refusal_of_an_option_names_the_option_and_holds_nothing_of_the_uuid`,
+  `a_build_refusal_says_why`,
   `a_parser_shows_its_lists`).
 - **The reader of the suite names the version of the case format it found**, when it is not the one
   it reads (`a_suite_of_another_version_is_refused_by_name`).

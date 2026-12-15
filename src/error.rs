@@ -1,8 +1,6 @@
 use core::error::Error;
 use core::fmt;
 
-use uuid::Uuid;
-
 /// Why a text is refused as no UUID.
 ///
 /// A minor version may add a reason; a caller that matches every reason keeps a default arm.
@@ -33,8 +31,9 @@ pub enum Constraint {
 
 /// A text refused, or a UUID that a parser's options refuse.
 ///
-/// A refusal for the syntax holds nothing of the text, so it is safe to log. One for an option
-/// holds the UUID that was read.
+/// A refusal holds nothing of the input, so it is safe to log: a reason and an index, or the
+/// option that refused a UUID, and no byte of the text and no UUID read from it. A caller who shows
+/// its text quotes it itself.
 ///
 /// Both variants are `#[non_exhaustive]`, so that a member can be added to either, and a program
 /// cannot make one:
@@ -45,8 +44,8 @@ pub enum Constraint {
 /// ```
 ///
 /// ```compile_fail,E0639
-/// use ltr8_uuid::{Constraint, Uuid, UuidError};
-/// let _ = UuidError::Constraint { constraint: Constraint::Variants, uuid: Uuid::nil() };
+/// use ltr8_uuid::{Constraint, UuidError};
+/// let _ = UuidError::Constraint { constraint: Constraint::Variants };
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -64,8 +63,6 @@ pub enum UuidError {
     Constraint {
         /// The option that refuses it.
         constraint: Constraint,
-        /// The UUID that was read.
-        uuid: Uuid,
     },
 }
 

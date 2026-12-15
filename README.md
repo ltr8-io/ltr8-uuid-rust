@@ -98,7 +98,7 @@ A read that refuses gives a `UuidError`, which is one of two:
 | | What it holds |
 |---|---|
 | `Syntax` | a `reason`, and an `index` in bytes |
-| `Constraint` | the `constraint`, which is the option broken, and the `uuid` that was read |
+| `Constraint` | the `constraint`, which is the option broken, and nothing of the UUID |
 
 | `Reason` | What is wrong | `index` |
 |---|---|---|
@@ -112,7 +112,9 @@ it for a digit at 0. Every byte before the index is ASCII, so the index is the s
 language of the project, whatever unit it counts. A byte beyond ASCII is never a digit nor a hyphen.
 
 The reason and the index are the same in every port, and the message is this port's own. A refusal
-of the syntax holds nothing of the text, so it is safe to log. A minor version may add a reason or a
+holds nothing of the input, so it is safe to log: its message states the reason and the index, and
+no byte of the text. A caller who shows its text quotes it itself, and one who wants the UUID that
+a parser refused reads the text with `parse`. A minor version may add a reason or a
 constraint; a caller that matches every one keeps a default arm. To ask only whether a text is a
 UUID, `.is_ok()` answers.
 

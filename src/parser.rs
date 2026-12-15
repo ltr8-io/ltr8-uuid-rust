@@ -97,7 +97,7 @@ impl UuidParser {
         let text = text.as_ref();
         let uuid = read(&text[..text.len().min(37)])?;
         match self.refuses(uuid) {
-            Some(constraint) => Err(UuidError::Constraint { constraint, uuid }),
+            Some(constraint) => Err(UuidError::Constraint { constraint }),
             None => Ok(uuid),
         }
     }

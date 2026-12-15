@@ -81,9 +81,9 @@ fn a_refusal_of_the_syntax_says_what_and_where_and_nothing_of_the_text() {
     }
 }
 
-/// A refusal for an option holds the UUID that was read, and says which option refused it.
+/// A refusal for an option says which option refused it, and holds nothing of the UUID.
 #[test]
-fn a_refusal_of_an_option_names_the_option_and_holds_the_uuid() {
+fn a_refusal_of_an_option_names_the_option_and_holds_nothing_of_the_uuid() {
     let versions = UuidParser::builder()
         .versions(&[4])
         .build()
@@ -93,10 +93,9 @@ fn a_refusal_of_an_option_names_the_option_and_holds_the_uuid() {
         refusal.to_string(),
         "the version is not one of the parser's versions"
     );
-    let id = parse(TEXT).expect("a UUID");
     assert_eq!(
         format!("{refusal:?}"),
-        format!("Constraint {{ constraint: Versions, uuid: {id:?} }}")
+        "Constraint { constraint: Versions }"
     );
     let variants = UuidParser::builder()
         .variants(&[Variant::Ietf])
