@@ -30,7 +30,7 @@ fn a_refusal_of_the_syntax_says_what_and_where_and_nothing_of_the_text() {
         ),
         (
             &long,
-            "the text is longer than 36 bytes",
+            "the text is longer than 36 bytes, at byte 36",
             "Syntax { reason: Length, index: 36 }",
         ),
         (
