@@ -106,11 +106,10 @@ fn the_uuid_is_the_crates() {
     assert_eq!(std::mem::size_of::<Uuid>(), 16);
 }
 
-/// The runtime dependencies are the `uuid` crate, with none of its features, at the oldest version
-/// that works, and ltr8-unicode-units, which counts a refusal's length in code points.
-/// `scripts/test-lowest.sh` runs the tests on the oldest of each.
+/// The one runtime dependency is the `uuid` crate, with none of its features, at the oldest version
+/// that works, which `scripts/test-lowest.sh` runs the tests on.
 #[test]
-fn the_dependencies_are_the_uuid_crate_with_no_feature_and_ltr8_unicode_units() {
+fn the_one_dependency_is_the_uuid_crate_with_no_feature() {
     let manifest = include_str!("../Cargo.toml");
     let section = |name: &str| -> Vec<&str> {
         let after = manifest
@@ -124,16 +123,11 @@ fn the_dependencies_are_the_uuid_crate_with_no_feature_and_ltr8_unicode_units() 
     };
     assert_eq!(
         section("dependencies"),
-        [
-            "uuid = { version = \"1.6.0\", default-features = false }",
-            "ltr8-unicode-units = \"1.0\""
-        ]
+        ["uuid = { version = \"1.6.0\", default-features = false }"]
     );
     assert_eq!(section("dev-dependencies"), ["serde_json = \"1.0.30\""]);
     let lowest = include_str!("../scripts/test-lowest.sh");
     assert!(
-        lowest.contains("uuid --precise 1.6.0")
-            && lowest.contains("ltr8-unicode-units --precise 1.0.0")
-            && lowest.contains("serde_json --precise 1.0.30")
+        lowest.contains("uuid --precise 1.6.0") && lowest.contains("serde_json --precise 1.0.30")
     );
 }

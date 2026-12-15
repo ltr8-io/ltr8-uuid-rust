@@ -145,7 +145,7 @@ fn the_refusal_of_an_option_holds_nothing_of_the_uuid() {
         panic!("admitted")
     };
     assert_eq!(constraint, Constraint::Versions);
-    // The whole of the error is the option: its Debug, its message and its size.
+    // The whole of the error is the option: its Debug and its message hold no digit of the UUID.
     assert_eq!(
         format!("{refusal:?}"),
         "Constraint { constraint: Versions }"
