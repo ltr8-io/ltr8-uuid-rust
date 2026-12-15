@@ -95,9 +95,9 @@ impl UuidParser {
     pub fn parse<T: AsRef<[u8]> + ?Sized>(&self, text: &T) -> Result<Uuid, UuidError> {
         // The text is judged by its first 37 bytes at most, so no more is given to the read.
         let text = text.as_ref();
-        let uuid = read(&text[..text.len().min(37)])?;
+        let uuid = read(&text[..text.len().min(37)]).map_err(|refusal| refusal.counted(text))?;
         match self.refuses(uuid) {
-            Some(constraint) => Err(UuidError::Constraint { constraint, uuid }),
+            Some(constraint) => Err(UuidError::Constraint { constraint }),
             None => Ok(uuid),
         }
     }

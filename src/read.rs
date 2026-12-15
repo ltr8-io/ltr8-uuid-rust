@@ -55,6 +55,10 @@ const fn digit(byte: u8) -> Option<u8> {
 
 impl UuidError {
     pub(crate) const fn syntax(reason: Reason, index: usize) -> Self {
-        Self::Syntax { reason, index }
+        Self::Syntax {
+            reason,
+            index,
+            length: 0,
+        }
     }
 }

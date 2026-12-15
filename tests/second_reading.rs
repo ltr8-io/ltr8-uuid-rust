@@ -252,13 +252,8 @@ fn random_options_admit_what_a_second_reading_admits() {
             };
             match (parser.parse(&text), wrong) {
                 (Ok(read), None) => assert_eq!(read, id),
-                (
-                    Err(UuidError::Constraint {
-                        constraint, uuid, ..
-                    }),
-                    Some(expected),
-                ) => {
-                    assert_eq!((constraint, uuid), (expected, id));
+                (Err(UuidError::Constraint { constraint, .. }), Some(expected)) => {
+                    assert_eq!(constraint, expected);
                 }
                 (said, wrong) => panic!("{text} {variants:?} {versions:?}: {said:?}, {wrong:?}"),
             }

@@ -67,8 +67,9 @@ that may not be UTF-8. A UUID within a larger text is read from a slice of it, a
 copied. An index counts bytes from the start of what is given.
 
 The text is 36 bytes: groups of 8, 4, 4, 4 and 12 hexadecimal digits in either case, separated by
-single hyphens. No other form is read. No text longer than 36 bytes is read past its 37th, so a
-read costs the same whatever the size of the text, and no option limits its length.
+single hyphens. No other form is read. At most 37 bytes of a text are judged. A text refused for
+its length is counted in code points, which is linear and allocates nothing, and no option limits
+its length.
 
 The `uuid` crate's `Variant` is not the library's: its names are RFC 4122's, and the library's four
 are RFC 9562's. A version says how a UUID was made only in the `Ietf` variant, so `version` answers
@@ -97,8 +98,8 @@ A read that refuses gives a `UuidError`, which is one of two:
 
 | | What it holds |
 |---|---|
-| `Syntax` | a `reason`, and an `index` in bytes |
-| `Constraint` | the `constraint`, which is the option broken, and the `uuid` that was read |
+| `Syntax` | a `reason`, an `index` in bytes and, for `Length`, the `length` in code points |
+| `Constraint` | the `constraint`, which is the option broken, and nothing of the UUID |
 
 | `Reason` | What is wrong | `index` |
 |---|---|---|
@@ -112,7 +113,10 @@ it for a digit at 0. Every byte before the index is ASCII, so the index is the s
 language of the project, whatever unit it counts. A byte beyond ASCII is never a digit nor a hyphen.
 
 The reason and the index are the same in every port, and the message is this port's own. A refusal
-of the syntax holds nothing of the text, so it is safe to log. A minor version may add a reason or a
+holds nothing of the input, so it is safe to log: its message states the reason, the index and the
+length, and no byte of the text. A caller who shows its text quotes it itself, and one who wants the
+UUID that a parser refused reads the text with `parse`. The `length` of a `Length` refusal counts
+each ill-formed subpart of UTF-8 as one code point. A minor version may add a reason or a
 constraint; a caller that matches every one keeps a default arm. To ask only whether a text is a
 UUID, `.is_ok()` answers.
 
@@ -159,7 +163,9 @@ hold either in a `static`, as the example above does.
 ## Requirements
 
 - Rust 1.85 or later. The library needs neither the standard library nor `alloc`.
-- One dependency, [`uuid`](https://crates.io/crates/uuid), at 1.6.0 or later, with none of its
+- [`ltr8-unicode-units`](https://crates.io/crates/ltr8-unicode-units) 1.0, which counts the code
+  points of a refusal's length. It needs neither the standard library nor `alloc`.
+- [`uuid`](https://crates.io/crates/uuid), at 1.6.0 or later, with none of its
   features. The 1.6.0 is the first whose `Uuid::max` needs no feature. The newest that builds on
   Rust 1.85 is 1.26.1. A program of edition 2021 on Rust 1.85 may be given a newer one, which
   needs a newer Rust, since that edition's resolver does not read `rust-version`. Running

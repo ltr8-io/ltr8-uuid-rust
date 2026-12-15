@@ -1,7 +1,7 @@
 //! What the suite cannot hold of the options: a list that names a thing twice, a version no whole
 //! number of 0 to 15 is, when two parsers are equal, and which option refuses first.
 
-use ltr8_uuid::{Constraint, Uuid, UuidError, UuidParser, Variant, parse};
+use ltr8_uuid::{Constraint, UuidError, UuidParser, Variant};
 
 /// A UUID of each variant and several versions, as the suite's cases are.
 const V4: &str = "919108f7-52d1-4320-9bac-f847db4148a8";
@@ -134,21 +134,24 @@ fn the_variants_are_judged_before_the_versions() {
     assert!(matches!(both.parse("x"), Err(UuidError::Syntax { .. })));
 }
 
-/// The refusal names the UUID that was read.
+/// The refusal names the option and holds nothing of the UUID that was read.
 #[test]
-fn the_refusal_of_an_option_holds_the_uuid() {
+fn the_refusal_of_an_option_holds_nothing_of_the_uuid() {
     let parser = UuidParser::builder()
         .versions(&[4])
         .build()
         .expect("a parser");
-    let Err(UuidError::Constraint { uuid, .. }) = parser.parse(V7) else {
+    let Err(refusal @ UuidError::Constraint { constraint, .. }) = parser.parse(V7) else {
         panic!("admitted")
     };
-    assert_eq!(uuid, parse(V7).expect("a UUID"));
+    assert_eq!(constraint, Constraint::Versions);
+    // The whole of the error is the option: its Debug, its message and its size.
     assert_eq!(
-        uuid,
-        Uuid::from_u128(0x017f_22e2_79b0_7cc3_98c4_dc0c_0c07_398f)
+        format!("{refusal:?}"),
+        "Constraint { constraint: Versions }"
     );
+    let shown = format!("{refusal:?} {refusal}").to_lowercase();
+    assert!(!shown.contains("017f") && !shown.contains("79b0"));
 }
 
 /// Two parsers are equal when they admit the same UUIDs. Unset `versions` is not every version: it

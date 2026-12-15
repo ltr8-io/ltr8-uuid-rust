@@ -101,9 +101,10 @@ permanent. The steps are not written yet.
 
 ## Conventions
 
-- `uuid` is the only runtime dependency, with its default features off, and `serde_json` the only
-  dev-dependency. The version of `uuid` is the oldest that works, 1.6.0, and that of `serde_json`
-  the oldest that is tested, 1.0.30 (`scripts/test-lowest.sh`).
+- `uuid`, with its default features off, and `ltr8-unicode-units` are the runtime dependencies, and
+  `serde_json` the only dev-dependency. The version of `uuid` is the oldest that works, 1.6.0, that
+  of `ltr8-unicode-units` 1.0.0, and that of `serde_json` the oldest that is tested, 1.0.30
+  (`scripts/test-lowest.sh`).
 - No unsafe code, which `Cargo.toml` forbids. `#![no_std]`, and no use of `alloc` either.
 - **A comment says why, never what.** Present tense, current contract: no dates, no "used to", no
   "no longer". An edit deletes the comments it makes untrue. The public surface is the one place a
@@ -131,13 +132,17 @@ Each is easy to break silently; the test that holds it is named.
 - **One text form is read**, with no braces, no `urn:uuid:` and no form without hyphens, though the
   crate's own read takes them (`the_crates_own_read_takes_what_this_one_refuses`). The library never
   calls the crate's `parse_str`.
-- **A read costs the same whatever the length of the text**: `UuidParser::parse` gives `read` the
-  first 37 bytes at most, and `read` asserts that it has no more, so that a test builds with the
-  assertion on (`a_text_of_any_size_is_judged_by_its_first_37_bytes`).
-- **A refusal says what it says, and holds nothing of the text**: each message and each `Debug` is
-  compared whole, and a parser and a builder show their lists and not the bits that hold them
+- **A text is judged by its first 37 bytes**: `UuidParser::parse` gives `read` that many at most,
+  and `read` asserts that it has no more, so that a test builds with the assertion on
+  (`a_text_of_any_size_is_judged_by_its_first_37_bytes`). A refusal for the length then counts the
+  whole text's code points, by ltr8-unicode-units, and no other refusal counts.
+- **A refusal says what it says, and holds nothing of the input**: each message and each `Debug` is
+  compared whole, and so is the length, in code points, of a text of 1- to 4-octet characters and
+  of ill-formed subparts; a parser and a builder show their lists and not the bits that hold them
   (`a_refusal_of_the_syntax_says_what_and_where_and_nothing_of_the_text`,
-  `a_refusal_of_an_option_names_the_option_and_holds_the_uuid`, `a_build_refusal_says_why`,
+  `the_length_is_counted_in_code_points`,
+  `a_refusal_of_an_option_names_the_option_and_holds_nothing_of_the_uuid`,
+  `a_build_refusal_says_why`,
   `a_parser_shows_its_lists`).
 - **The reader of the suite names the version of the case format it found**, when it is not the one
   it reads (`a_suite_of_another_version_is_refused_by_name`).
@@ -179,6 +184,6 @@ Each is easy to break silently; the test that holds it is named.
   `a_parser_with_options_can_be_a_static`).
 - **A list given twice to a setter replaces the first**, for each setter
   (`a_list_given_twice_replaces_the_first`).
-- **`Cargo.toml` asks for the oldest `uuid` that works, and no feature of it.**
-  `scripts/test-lowest.sh` runs the tests on it
-  (`the_one_dependency_is_the_uuid_crate_with_no_feature`).
+- **`Cargo.toml` asks for the oldest `uuid` that works, and no feature of it, and for
+  `ltr8-unicode-units` 1.0.** `scripts/test-lowest.sh` runs the tests on them
+  (`the_dependencies_are_the_uuid_crate_with_no_feature_and_ltr8_unicode_units`).

@@ -18,6 +18,8 @@ include = ["/src/", "/CHANGELOG.md", "/LICENSE", "/NOTICE", "/README.md"]
 # 1.6.0 is the first whose `Uuid::max` needs no feature. The newest that builds on Rust 1.85 is
 # 1.26.1, which Cargo.lock holds.
 uuid = { version = "1.6.0", default-features = false }
+# The count of code points that a refusal for the length states. It needs no standard library.
+ltr8-unicode-units = "1.0"
 
 [dev-dependencies]
 # Reads the hub's conformance suite.
