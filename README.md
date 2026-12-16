@@ -133,7 +133,7 @@ static RANDOM: UuidParser =
 fn main() {
     assert!(RANDOM.parse("919108f7-52d1-4320-9bac-f847db4148a8").is_ok()); // version 4
 
-    // A UUID of another version is refused for the option, and names the UUID.
+    // A UUID of another version is refused for the option, and names the option.
     let refusal = RANDOM.parse("c232ab00-9414-11ec-b3c8-9f6bdeced846").unwrap_err();
     assert!(matches!(
         refusal,

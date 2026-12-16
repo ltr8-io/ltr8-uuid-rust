@@ -97,7 +97,24 @@ CI is matched to the head commit: `gh run list --commit "$(git rev-parse HEAD)"`
 ## Releasing
 
 A release waits for the owner's word, and publishing is the owner's own act. A published version is
-permanent. The steps are not written yet.
+permanent: crates.io makes a version public at once and holds nothing for a review, and a yank
+stops new dependents and deletes nothing. So the owner approves before it is published. A minor or
+major version is the project's, released in every port together under the rules of the hub's
+`docs/releasing.md`; a patch is this port's own.
+
+1. A pull request sets `version` in `Cargo.toml` and `Cargo.lock`, removes `publish = false`, gives
+   the changelog's `## Unreleased` section the version and the day,
+   `## <version> - <YYYY-MM-DD>`, and gives the README its install line in place of "Nothing is
+   released yet". Once CI is green for its merge commit on `main`, matched by SHA, that commit is
+   tagged `v<version>`.
+2. The owner reviews `cargo package --list`, which names the files of the archive, and the archive
+   itself in `target/package/`, which `cargo package --locked` writes.
+3. From the tagged merge commit, the owner runs `cargo publish --locked` by hand with a token of
+   their own. crates.io has no pending publisher, so the first version cannot be published by a
+   workflow, and nothing but publishing takes the name. Where crates.io publishes on another day, a
+   pull request corrects the changelog's day.
+4. Trusted publishing and `release.yml`, on a pushed tag `v*`, follow for the second version, as
+   `docs/port-setup.md` of ltr8-io-standards lists under Rust, Release.
 
 ## Conventions
 
