@@ -121,7 +121,7 @@ UUID, `.is_ok()` answers.
 ## A parser of some variants and versions
 
 ```rust
-use ltr8_uuid::{Constraint, UuidParserError, UuidParser, Variant};
+use ltr8_uuid::{Constraint, UuidParser, UuidParserError, Variant};
 
 // A parser with options is built where the program is compiled, and held in a `static`.
 static RANDOM: UuidParser =
@@ -135,7 +135,10 @@ fn main() {
 
     // A UUID of another version is refused for the option, and names the UUID.
     let refusal = RANDOM.parse("c232ab00-9414-11ec-b3c8-9f6bdeced846").unwrap_err();
-    assert!(matches!(refusal, UuidParserError::Constraint { constraint: Constraint::Versions, .. }));
+    assert!(matches!(
+        refusal,
+        UuidParserError::Constraint { constraint: Constraint::Versions, .. }
+    ));
 
     // The Nil UUID has no version, so `versions` refuses it. `variants` is judged first.
     assert!(RANDOM.parse("00000000-0000-0000-0000-000000000000").is_err());

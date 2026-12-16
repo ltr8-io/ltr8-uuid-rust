@@ -86,8 +86,8 @@ impl UuidParser {
     ///
     /// The text is 36 bytes: groups of 8, 4, 4, 4 and 12 hexadecimal digits in either case,
     /// separated by single hyphens. No other form is read. A text that is no UUID is refused with
-    /// [`UuidParserError::Syntax`], and a UUID that the options refuse with [`UuidParserError::Constraint`],
-    /// which names `variants` before `versions`.
+    /// [`UuidParserError::Syntax`], and a UUID that the options refuse with
+    /// [`UuidParserError::Constraint`], which names `variants` before `versions`.
     ///
     /// # Errors
     ///
