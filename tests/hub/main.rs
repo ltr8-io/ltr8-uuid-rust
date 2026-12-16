@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use ltr8_uuid::{
-    Constraint, Reason, Uuid, UuidError, UuidParser, Variant, parse, timestamp_field, unix_millis,
-    unix_nanos, variant, version,
+    Constraint, Reason, Uuid, UuidParser, UuidParserError, Variant, parse, timestamp_field,
+    unix_millis, unix_nanos, variant, version,
 };
 use serde_json::{Map, Value, json};
 use suite::{Answer, Asked, Case};
@@ -429,10 +429,10 @@ fn ask<T: AsRef<[u8]> + ?Sized>(parser: &UuidParser, text: &T) -> Said {
     said_of(parser.parse(text))
 }
 
-fn said_of(answer: Result<Uuid, UuidError>) -> Said {
+fn said_of(answer: Result<Uuid, UuidParserError>) -> Said {
     match answer {
         Ok(id) => Said::Accepted(facts_of(id), id.to_string()),
-        Err(UuidError::Syntax { reason, index, .. }) => Said::Reason(
+        Err(UuidParserError::Syntax { reason, index, .. }) => Said::Reason(
             match reason {
                 Reason::Digit => "DIGIT",
                 Reason::Separator => "SEPARATOR",
@@ -441,7 +441,7 @@ fn said_of(answer: Result<Uuid, UuidError>) -> Said {
             },
             index,
         ),
-        Err(UuidError::Constraint { constraint, .. }) => Said::Constraint(match constraint {
+        Err(UuidParserError::Constraint { constraint, .. }) => Said::Constraint(match constraint {
             Constraint::Variants => "variants",
             Constraint::Versions => "versions",
             other => panic!("{other:?} is no option of the suite"),

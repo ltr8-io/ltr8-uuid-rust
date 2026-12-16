@@ -1,7 +1,7 @@
 //! What the suite cannot hold of a read: a range of a larger text, a text of any size, and a text
 //! that is not UTF-8.
 
-use ltr8_uuid::{Reason, Uuid, UuidError, UuidParser};
+use ltr8_uuid::{Reason, Uuid, UuidParser, UuidParserError};
 
 const TEXT: &str = "f81d4fae-7dec-11d0-a765-00a0c91e6bf6";
 
@@ -10,14 +10,14 @@ type Read = Result<Uuid, (Reason, usize)>;
 
 fn parse<T: AsRef<[u8]> + ?Sized>(text: &T) -> Read {
     ltr8_uuid::parse(text).map_err(|refusal| match refusal {
-        UuidError::Syntax { reason, index, .. } => (reason, index),
+        UuidParserError::Syntax { reason, index, .. } => (reason, index),
         other => panic!("{other:?} is no syntax refusal"),
     })
 }
 
 fn parse_with(parser: &UuidParser, text: &[u8]) -> Read {
     parser.parse(text).map_err(|refusal| match refusal {
-        UuidError::Syntax { reason, index, .. } => (reason, index),
+        UuidParserError::Syntax { reason, index, .. } => (reason, index),
         other => panic!("{other:?} is no syntax refusal"),
     })
 }
