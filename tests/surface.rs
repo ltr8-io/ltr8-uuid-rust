@@ -6,7 +6,8 @@ use std::error::Error;
 use std::panic::{RefUnwindSafe, UnwindSafe};
 
 use ltr8_uuid::{
-    BuildError, Constraint, Reason, Uuid, UuidError, UuidParser, UuidParserBuilder, Variant, parse,
+    BuildError, Constraint, Reason, Uuid, UuidParser, UuidParserBuilder, UuidParserError, Variant,
+    parse,
 };
 
 const TEXT: &str = "f81d4fae-7dec-11d0-a765-00a0c91e6bf6";
@@ -21,7 +22,7 @@ fn the_types_are_send_sync_unwind_safe_and_debug() {
     }
     all::<UuidParser>();
     all::<UuidParserBuilder>();
-    all::<UuidError>();
+    all::<UuidParserError>();
     all::<BuildError>();
     all::<Reason>();
     all::<Constraint>();
@@ -45,12 +46,12 @@ fn a_parser_and_a_builder_can_be_constants() {
 fn the_errors_and_their_enums_may_gain_a_member() {
     let refusal = parse("").expect_err("refused");
     let named = match refusal {
-        UuidError::Syntax { reason, .. } => match reason {
+        UuidParserError::Syntax { reason, .. } => match reason {
             Reason::Digit | Reason::Separator => "other",
             Reason::Length => "length",
             _ => "a reason to come",
         },
-        UuidError::Constraint { constraint, .. } => match constraint {
+        UuidParserError::Constraint { constraint, .. } => match constraint {
             Constraint::Variants | Constraint::Versions => "constraint",
             _ => "an option to come",
         },

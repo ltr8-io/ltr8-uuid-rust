@@ -167,8 +167,8 @@ Each is easy to break silently; the test that holds it is named.
   version (`two_parsers_are_equal_when_they_admit_the_same`).
 - **Every read agrees with a second reading** of random texts, written from the layout of the text
   and from the 128 bits as one number, and no text panics (`tests/second_reading.rs`).
-- **`UuidError`, `Reason` and `Constraint` are `#[non_exhaustive]`**, so that a new reason breaks no
-  caller, and so are the two variants of `UuidError`, which a `compile_fail` doctest on the type
+- **`UuidParserError`, `Reason` and `Constraint` are `#[non_exhaustive]`**, so that a new reason breaks no
+  caller, and so are the two variants of `UuidParserError`, which a `compile_fail` doctest on the type
   holds: a program cannot make one. `BuildError` is no enum, and its private field does the same
   work, held by a `compile_fail` doctest on it. `Variant` is the four there are, and is not
   (`the_errors_and_their_enums_may_gain_a_member`, `the_variants_are_the_four_there_are`).

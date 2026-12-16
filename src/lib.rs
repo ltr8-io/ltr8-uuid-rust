@@ -6,7 +6,7 @@
 //!   versions alone.
 //! - [`variant`], [`version`], [`timestamp_field`], [`unix_millis`] and [`unix_nanos`] say what a
 //!   UUID's bits mean.
-//! - [`UuidError`] says why a text is refused, and where.
+//! - [`UuidParserError`] says why a text is refused, and where.
 //!
 //! ```
 //! use ltr8_uuid::{Variant, parse, unix_millis, variant, version};
@@ -16,7 +16,7 @@
 //! assert_eq!(version(id), Some(7));
 //! assert_eq!(unix_millis(id), Some(1_645_557_742_000));
 //! assert_eq!(id.to_string(), "017f22e2-79b0-7cc3-98c4-dc0c0c07398f");
-//! # Ok::<(), ltr8_uuid::UuidError>(())
+//! # Ok::<(), ltr8_uuid::UuidParserError>(())
 //! ```
 
 #![no_std]
@@ -29,7 +29,7 @@ mod read;
 /// The `uuid` crate's UUID, which this library answers with.
 pub use uuid::Uuid;
 
-pub use error::{BuildError, Constraint, Reason, UuidError};
+pub use error::{BuildError, Constraint, Reason, UuidParserError};
 pub use inspect::{Variant, timestamp_field, unix_millis, unix_nanos, variant, version};
 pub use parser::{UuidParser, UuidParserBuilder};
 
@@ -38,7 +38,7 @@ pub use parser::{UuidParser, UuidParserBuilder};
 /// # Errors
 ///
 /// The text is no UUID, as [`UuidParser::parse`] says.
-pub fn parse<T: AsRef<[u8]> + ?Sized>(text: &T) -> Result<Uuid, UuidError> {
+pub fn parse<T: AsRef<[u8]> + ?Sized>(text: &T) -> Result<Uuid, UuidParserError> {
     UuidParser::ANY.parse(text)
 }
 

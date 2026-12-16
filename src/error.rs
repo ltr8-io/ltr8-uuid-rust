@@ -39,17 +39,17 @@ pub enum Constraint {
 /// cannot make one:
 ///
 /// ```compile_fail,E0639
-/// use ltr8_uuid::{Reason, UuidError};
-/// let _ = UuidError::Syntax { reason: Reason::Length, index: 0 };
+/// use ltr8_uuid::{Reason, UuidParserError};
+/// let _ = UuidParserError::Syntax { reason: Reason::Length, index: 0 };
 /// ```
 ///
 /// ```compile_fail,E0639
-/// use ltr8_uuid::{Constraint, UuidError};
-/// let _ = UuidError::Constraint { constraint: Constraint::Variants };
+/// use ltr8_uuid::{Constraint, UuidParserError};
+/// let _ = UuidParserError::Constraint { constraint: Constraint::Variants };
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-pub enum UuidError {
+pub enum UuidParserError {
     /// The text is no UUID.
     #[non_exhaustive]
     Syntax {
@@ -66,7 +66,7 @@ pub enum UuidError {
     },
 }
 
-impl fmt::Display for UuidError {
+impl fmt::Display for UuidParserError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Syntax { reason, index } => match reason {
@@ -85,7 +85,7 @@ impl fmt::Display for UuidError {
     }
 }
 
-impl Error for UuidError {}
+impl Error for UuidParserError {}
 
 /// Options that make no parser. Its message says why.
 ///

@@ -2,7 +2,7 @@ use core::fmt;
 
 use uuid::Uuid;
 
-use crate::error::{BuildError, Constraint, UuidError};
+use crate::error::{BuildError, Constraint, UuidParserError};
 use crate::inspect::{Variant, variant, version};
 use crate::read::read;
 
@@ -86,18 +86,18 @@ impl UuidParser {
     ///
     /// The text is 36 bytes: groups of 8, 4, 4, 4 and 12 hexadecimal digits in either case,
     /// separated by single hyphens. No other form is read. A text that is no UUID is refused with
-    /// [`UuidError::Syntax`], and a UUID that the options refuse with [`UuidError::Constraint`],
+    /// [`UuidParserError::Syntax`], and a UUID that the options refuse with [`UuidParserError::Constraint`],
     /// which names `variants` before `versions`.
     ///
     /// # Errors
     ///
     /// The text is no UUID, or its UUID is one the options refuse.
-    pub fn parse<T: AsRef<[u8]> + ?Sized>(&self, text: &T) -> Result<Uuid, UuidError> {
+    pub fn parse<T: AsRef<[u8]> + ?Sized>(&self, text: &T) -> Result<Uuid, UuidParserError> {
         // The text is judged by its first 37 bytes at most, so no more is given to the read.
         let text = text.as_ref();
         let uuid = read(&text[..text.len().min(37)])?;
         match self.refuses(uuid) {
-            Some(constraint) => Err(UuidError::Constraint { constraint }),
+            Some(constraint) => Err(UuidParserError::Constraint { constraint }),
             None => Ok(uuid),
         }
     }

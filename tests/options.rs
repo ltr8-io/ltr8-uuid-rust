@@ -1,7 +1,7 @@
 //! What the suite cannot hold of the options: a list that names a thing twice, a version no whole
 //! number of 0 to 15 is, when two parsers are equal, and which option refuses first.
 
-use ltr8_uuid::{Constraint, UuidError, UuidParser, Variant};
+use ltr8_uuid::{Constraint, UuidParser, UuidParserError, Variant};
 
 /// A UUID of each variant and several versions, as the suite's cases are.
 const V4: &str = "919108f7-52d1-4320-9bac-f847db4148a8";
@@ -14,7 +14,7 @@ const MICROSOFT: &str = "f81d4fae-7dec-11d0-c765-00a0c91e6bf6";
 fn constraint(parser: &UuidParser, text: &str) -> Option<Constraint> {
     match parser.parse(text) {
         Ok(_) => None,
-        Err(UuidError::Constraint { constraint, .. }) => Some(constraint),
+        Err(UuidParserError::Constraint { constraint, .. }) => Some(constraint),
         Err(other) => panic!("{other:?}"),
     }
 }
@@ -131,7 +131,10 @@ fn the_variants_are_judged_before_the_versions() {
         .expect("a parser");
     assert_eq!(constraint(&only, MAX), Some(Constraint::Versions));
     // A text that is no UUID is refused for that first.
-    assert!(matches!(both.parse("x"), Err(UuidError::Syntax { .. })));
+    assert!(matches!(
+        both.parse("x"),
+        Err(UuidParserError::Syntax { .. })
+    ));
 }
 
 /// The refusal names the option and holds nothing of the UUID that was read.
@@ -141,7 +144,7 @@ fn the_refusal_of_an_option_holds_nothing_of_the_uuid() {
         .versions(&[4])
         .build()
         .expect("a parser");
-    let Err(refusal @ UuidError::Constraint { constraint, .. }) = parser.parse(V7) else {
+    let Err(refusal @ UuidParserError::Constraint { constraint, .. }) = parser.parse(V7) else {
         panic!("admitted")
     };
     assert_eq!(constraint, Constraint::Versions);

@@ -51,7 +51,7 @@ text.
 | Name | What it does |
 |---|---|
 | `Uuid` | The `uuid` crate's type, exported |
-| `parse(text)` | Reads the text of a UUID, or refuses it with a `UuidError` |
+| `parse(text)` | Reads the text of a UUID, or refuses it with a `UuidParserError` |
 | `UuidParser::ANY` | The parser of every UUID, which `parse` reads with |
 | `UuidParser::builder()` | Begins a parser that admits some variants and versions alone |
 | `UuidParserBuilder::variants(&[..])`, `versions(&[..])`, `build()` | The options, each a `const fn`, and the parser or a `BuildError` |
@@ -93,7 +93,7 @@ as its field's name says, though section 5.1 calls it the least significant.
 
 ## What it refuses
 
-A read that refuses gives a `UuidError`, which is one of two:
+A read that refuses gives a `UuidParserError`, which is one of two:
 
 | | What it holds |
 |---|---|
@@ -121,7 +121,7 @@ UUID, `.is_ok()` answers.
 ## A parser of some variants and versions
 
 ```rust
-use ltr8_uuid::{Constraint, UuidError, UuidParser, Variant};
+use ltr8_uuid::{Constraint, UuidParserError, UuidParser, Variant};
 
 // A parser with options is built where the program is compiled, and held in a `static`.
 static RANDOM: UuidParser =
@@ -135,7 +135,7 @@ fn main() {
 
     // A UUID of another version is refused for the option, and names the UUID.
     let refusal = RANDOM.parse("c232ab00-9414-11ec-b3c8-9f6bdeced846").unwrap_err();
-    assert!(matches!(refusal, UuidError::Constraint { constraint: Constraint::Versions, .. }));
+    assert!(matches!(refusal, UuidParserError::Constraint { constraint: Constraint::Versions, .. }));
 
     // The Nil UUID has no version, so `versions` refuses it. `variants` is judged first.
     assert!(RANDOM.parse("00000000-0000-0000-0000-000000000000").is_err());
