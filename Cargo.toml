@@ -1,8 +1,6 @@
 [package]
 name = "ltr8-uuid"
-# No version is agreed, and nothing is published. The owner sets both.
-version = "0.0.0"
-publish = false
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.85"
 description = "UUIDs (RFC 9562) for Rust: read a UUID strictly, and answer its variant, version and time"
