@@ -173,8 +173,8 @@ Each is easy to break silently; the test that holds it is named.
   `a_write_names_variants_before_versions`); what a caller hands it, the Nil, the default and the
   Max UUIDs among them, is judged so and panics nowhere
   (`what_a_caller_hands_a_write_is_judged_as_the_read_of_its_text`).
-- **A write's spelling is the crate's `Display`**, the octets' digits in lower case, read back as the
-  same UUID (`a_write_spells_the_octets_in_lower_case`).
+- **A write's spelling is the crate's `Display`**, the octets' digits in lower case, read back as
+  the same UUID (`a_write_spells_the_octets_in_lower_case`).
 - **A write appends, and a refused write leaves the sink as it was given**
   (`a_write_appends_and_a_refused_one_leaves_the_sink_as_it_was`); a write of a text is the read of
   it, its case kept (`a_write_of_a_text_is_the_read_of_it`).

@@ -261,8 +261,8 @@ had. So two formats may answer every UUID alike and be unequal: `variants(&[Vari
 the same with every version from 0 to 15 listed. `variants()` answers the variants admitted, in
 Table 1's order, and `None` where all four are, as where the option is not given; `versions()`
 answers the versions listed, in ascending order, and `None` where the option is not given. A format
-built again from them is equal to the first. `UuidFormat::STANDARD` and the builder are constants, so a program can
-hold either in a `static`, as the example above does.
+built again from them is equal to the first. `UuidFormat::STANDARD` and the builder are constants,
+so a program can hold either in a `static`, as the example above does.
 
 ## From 1.0
 
