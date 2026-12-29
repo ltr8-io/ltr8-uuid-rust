@@ -253,11 +253,15 @@ make no format, and `build` refuses them with a `BuildError`:
 - `versions` given while `variants` is given without `Ietf`, the only variant that has a version.
 
 A `variants` refuses a UUID of a variant it leaves out, and is judged first. A `versions` refuses
-a UUID of a variant that has no version, and one whose version it leaves out. Two formats are equal
-when they admit the same UUIDs. `variants()` answers the variants admitted, in Table 1's order, and
-`None` where all four are, as where the option is not given; `versions()` answers the versions
-listed, in ascending order, and `None` where the option is not given. A format built again from
-them is equal to the first. `UuidFormat::STANDARD` and the builder are constants, so a program can
+a UUID of a variant that has no version, and one whose version it leaves out.
+
+Two formats are equal when their options in force are: the same set of variants, all four being the
+same as none given, and the same set of versions or none, whatever order or repetition their lists
+had. So two formats may answer every UUID alike and be unequal: `variants(&[Variant::Ietf])`, and
+the same with every version from 0 to 15 listed. `variants()` answers the variants admitted, in
+Table 1's order, and `None` where all four are, as where the option is not given; `versions()`
+answers the versions listed, in ascending order, and `None` where the option is not given. A format
+built again from them is equal to the first. `UuidFormat::STANDARD` and the builder are constants, so a program can
 hold either in a `static`, as the example above does.
 
 ## From 1.0
@@ -327,7 +331,7 @@ include UUIDs. It knows nothing of TSON and is useful without it. This port is w
 [`docs/differences.md`](https://github.com/ltr8-io/ltr8-uuid/blob/main/docs/differences.md), and its
 conformance suite,
 [`conformance/cases/`](https://github.com/ltr8-io/ltr8-uuid/tree/main/conformance/cases), whose
-whose cases its tests ask but the two of a lone surrogate, which no Rust text holds.
+cases its tests ask but the two of a lone surrogate, which no Rust text holds.
 
 ## Licence
 

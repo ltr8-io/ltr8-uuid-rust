@@ -56,9 +56,12 @@ const LISTS: [&[Variant]; 16] = {
 ///
 /// An option that is not given admits every UUID. A list admits what it holds: it is a set, so one
 /// that names a thing twice admits what it would named once, and an empty one admits nothing and
-/// makes no format. Two formats are equal when they admit the same UUIDs, whatever order or
-/// repetition their lists had; a `versions` that is not given is not one that lists every version,
-/// since it also admits a UUID of a variant that has none.
+/// makes no format. Two formats are equal when their options in force are: the same set of
+/// variants, all four being the same as none given, and the same set of versions or none, whatever
+/// order or repetition their lists had. So two formats may answer every UUID alike and be unequal,
+/// as `variants(&[Variant::Ietf])` is and the same with every version listed. A `versions` that is
+/// not given is not one that lists every version, since it also admits a UUID of a variant that has
+/// none.
 ///
 /// A format is `Copy`, `Send` and `Sync`, holds nothing of what it read, and has `const`
 /// construction, so a `static` holds one.

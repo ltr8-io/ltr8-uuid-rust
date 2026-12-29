@@ -37,9 +37,10 @@ Changed:
   its version field, beside the `constraint`, so that a caller who maps the error has what the
   options judged. Its `Debug` shows them. Its message says "the format's" where it said "the
   parser's".
-- The library uses `alloc` by default, for its writes. A program with no allocator depends on it
-  with `default-features = false`, and has every read and check of 1.0.0's and of the format's: a
-  build with the feature and no global allocator does not link.
+- The library uses `alloc` by default, for its writes. With the default features a program with no
+  global allocator no longer links at all, even one that only reads or checks. With
+  `default-features = false` every read, check and accessor and the builder link with no allocator,
+  and only the writes into a `String` or a `Vec<u8>`, and `Sink`, are absent.
 
 No answer of a read changed: every text and every octet is read or refused as 1.0.0 read or refused
 it, for the same reason at the same index, or for the same option.

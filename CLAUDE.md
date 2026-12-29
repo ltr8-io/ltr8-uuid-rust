@@ -221,9 +221,11 @@ Each is easy to break silently; the test that holds it is named.
   `versions_beside_variants_without_the_ietf_make_no_format`).
 - **`variants` is judged before `versions`**, and `versions` refuses a UUID of a variant that has
   none (`the_variants_are_judged_before_the_versions`).
-- **Two formats are equal when they admit the same UUIDs**, and an unset `versions` is not every
-  version (`two_formats_are_equal_when_they_admit_the_same`); a format built again from its
-  accessors is equal to the first (`a_format_built_again_from_its_accessors_is_equal`).
+- **Two formats are equal when their options in force are**: the same set of variants, all four
+  being the same as none given, and the same set of versions or none, whatever order or repetition
+  their lists had. Two that answer every UUID alike may be unequal, and an unset `versions` is not
+  every version (`two_formats_are_equal_when_their_options_in_force_are`); a format built again from
+  its accessors is equal to the first (`a_format_built_again_from_its_accessors_is_equal`).
 - **Every read agrees with a second reading** of random texts, written from the layout of the text
   and from the 128 bits as one number, and no text panics (`tests/second_reading.rs`).
 - **`UuidParserError`, `Reason` and `Constraint` are `#[non_exhaustive]`**, so that a new reason

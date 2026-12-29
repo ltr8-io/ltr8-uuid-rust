@@ -159,10 +159,12 @@ fn the_refusal_of_an_option_holds_nothing_of_the_uuid_but_what_was_judged() {
     assert!(!shown.contains("017f") && !shown.contains("79b0"));
 }
 
-/// Two formats are equal when they admit the same UUIDs. Unset `versions` is not every version: it
-/// admits the Nil UUID, which every version refuses. Unset `variants` is every variant.
+/// Two formats are equal when their options in force are: the same set of variants, all four being
+/// the same as none given, and the same set of versions or none, whatever order or repetition their
+/// lists had. Unset `versions` is not every version: it admits the Nil UUID, which every version
+/// refuses. Two formats that answer every UUID alike may be unequal.
 #[test]
-fn two_formats_are_equal_when_they_admit_the_same() {
+fn two_formats_are_equal_when_their_options_in_force_are() {
     let a = UuidFormat::builder()
         .variants(&[Variant::Ietf, Variant::NcsCompatible])
         .versions(&[4, 7])
@@ -201,6 +203,33 @@ fn two_formats_are_equal_when_they_admit_the_same() {
             .versions(&[4])
             .build()
     );
+
+    // `Ietf` alone, and `Ietf` with every version listed, answer every UUID alike, and are unequal:
+    // their options in force differ.
+    let ietf = UuidFormat::builder()
+        .variants(&[Variant::Ietf])
+        .build()
+        .expect("a format");
+    let ietf_every_version = UuidFormat::builder()
+        .variants(&[Variant::Ietf])
+        .versions(&ALL_VERSIONS)
+        .build()
+        .expect("a format");
+    assert_ne!(ietf, ietf_every_version);
+    let mut asked = 0;
+    for variant in 0..16u8 {
+        for version in 0..16u8 {
+            let mut octets = *ltr8_uuid::Uuid::parse_str(V4).expect("a UUID").as_bytes();
+            octets[6] = (version << 4) | (octets[6] & 15);
+            octets[8] = (variant << 4) | (octets[8] & 15);
+            let uuid = ltr8_uuid::Uuid::from_bytes(octets);
+            let text = uuid.hyphenated().to_string();
+            assert_eq!(ietf.read(&text), ietf_every_version.read(&text), "{text}");
+            assert_eq!(ietf.is_writable(uuid), ietf_every_version.is_writable(uuid));
+            asked += 1;
+        }
+    }
+    assert_eq!(asked, 256);
 }
 
 /// A list given twice replaces the first, for each setter, by two lists that are valid and differ.
