@@ -410,7 +410,11 @@ fn uuid() -> Box<dyn Asks> {
     f.value_figures = Some(value_figures);
     f.unasked = vec![
         ("builder", MADE_BY),
-        ("STANDARD", MADE_BY),
+        (
+            "STANDARD",
+            "the format of no option, a `const`: no entry point, but asked by `standard` of every \
+             case of no option",
+        ),
         ("variants", MADE_BY),
         ("versions", MADE_BY),
     ];

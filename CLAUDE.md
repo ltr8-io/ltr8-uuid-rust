@@ -56,8 +56,9 @@ cargo clippy --locked --lib --no-default-features -- -D warnings
 
 The last step needs a Rust that the newest `uuid` builds on, so it is not run on 1.85. CI runs the
 job on Rust 1.85, the oldest `Cargo.toml` admits, and on the newest released. The
-toolchains come from the `rustup` on the runner, and no action but the checkout is used. A
-toolchain is named on the command line to run another than the default: `cargo +1.85 test`.
+toolchains come from the `rustup` on the runner. The actions used are the checkout, and
+`actions/setup-python` for the Python 3.13 the hub's tool needs. A toolchain is named on the
+command line to run another than the default: `cargo +1.85 test`.
 
 The suite is pinned by its commit in `scripts/fetch-references.sh`, and moving it is a change like
 any other. **A suite that is not fetched fails the tests**, and is never skipped.
@@ -83,8 +84,8 @@ names. The tests build at `opt-level = 1`, by `[profile.test]` in `Cargo.toml`, 
 build that a dependent of the crate makes; the test `hub` takes about 35 seconds on two threads.
 The suite runs with the default features. Without `alloc` the writes are absent, so
 `cargo test --no-default-features` does not compile: six test targets ask a write, `hub`,
-`allocations`, `format`, `messages`, `surface` and `tie`. The library without the feature is built
-and linted by the CI's own steps.
+`allocations`, `format`, `messages`, `surface` and `tie`, and so do the doctests. The library
+without the feature is built and linted by the CI's own steps.
 
 `Cargo.lock` is committed, so that a dependency's new version breaks no build here. A change moves
 it. Those who use the library resolve their own.
