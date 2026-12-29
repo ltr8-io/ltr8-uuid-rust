@@ -306,7 +306,10 @@ cargo clippy --locked --lib --no-default-features -- -D warnings
 ```
 
 The builds are for a target that has no standard library, with `alloc` and without it. `rustup
-target add thumbv7m-none-eabi` installs it.
+target add thumbv7m-none-eabi` installs it. The suite is read from the hub at the commit the script
+pins, by the reader of case format version 3 that the Rust ports share (`tests/reader/`), which
+needs git, and Python 3.13 or later for the hub's tool: `python3`, or the one
+`LTR8_HUB_TOOLS_PYTHON` names. The tests build with the default features, which the writes need.
 
 ## Issues and contributions
 
