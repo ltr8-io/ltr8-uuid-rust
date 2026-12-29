@@ -6,14 +6,14 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use ltr8_uuid::{
-    Constraint, Reason, Uuid, UuidParser, UuidParserError, Variant, parse, timestamp_field,
-    unix_millis, unix_nanos, variant, version,
+    Constraint, Reason, Uuid, UuidFormat, UuidParserError, Variant, timestamp_field, unix_millis,
+    unix_nanos, variant, version,
 };
 use serde_json::{Map, Value, json};
 use suite::{Answer, Asked, Case};
 
 /// What a read answers, in the suite's terms.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 enum Said {
     Accepted(Value, String),
     Reason(&'static str, usize),
@@ -22,7 +22,7 @@ enum Said {
 
 /// How a case's options come out.
 enum Made {
-    Parser(UuidParser),
+    Format(UuidFormat),
     Refused,
     /// A version that a `u8` holds no value for, so that no program can ask it.
     Unspeakable,
@@ -271,6 +271,20 @@ fn a_wrong_answer_fails() {
         assert!(judge(&case(text, stated(change, text), none())).is_err());
     }
     assert!(judge(&case(text, stated(&|_| {}, &text.to_uppercase()), none())).is_err());
+
+    // A value written, right and then wrong: in upper case, short, and of other octets.
+    let value = |octets: &str, written: &str| Case {
+        id: "a-case".into(),
+        format: "uuid".into(),
+        options: Map::new(),
+        asked: Asked::Value(json!({ "octets": octets })),
+        answer: Answer::Written(written.into()),
+    };
+    let octets = "f81d4fae7dec11d0a76500a0c91e6bf6";
+    assert!(judge(&value(octets, text)).is_ok());
+    assert!(judge(&value(octets, &text.to_uppercase())).is_err());
+    assert!(judge(&value(octets, short)).is_err());
+    assert!(judge(&value("f81d4fae7dec11d0a76500a0c91e6bf7", text)).is_err());
 }
 
 /// A change to the members a case states.
@@ -281,6 +295,9 @@ enum Asking {
     Unspeakable,
 }
 
+/// What a sink held before a write: a write appends after it and changes nothing of it.
+const BEFORE: &str = "held \u{e9}";
+
 fn judge(case: &Case) -> Result<Asking, String> {
     if case.format != "uuid" {
         return Err(format!(
@@ -288,17 +305,39 @@ fn judge(case: &Case) -> Result<Asking, String> {
             case.format
         ));
     }
-    if let Asked::Value(value) = &case.asked {
-        return judge_write(case, value);
-    }
     let made = make(&case.options)?;
-    let parser = match (made, &case.answer) {
-        (Made::Parser(_), Answer::Options) => return Err("the options are not refused".into()),
-        (Made::Parser(parser), _) => parser,
+    let format = match (made, &case.answer) {
+        (Made::Format(_), Answer::Options) => return Err("the options are not refused".into()),
+        (Made::Format(format), _) => format,
         (Made::Refused, Answer::Options) => return Ok(Asking::Asked),
         (Made::Unspeakable, Answer::Options) => return Ok(Asking::Unspeakable),
         _ => return Err("the options are refused".into()),
     };
+    let mut formats = vec![("the case's format", format)];
+    if case.options.is_empty() {
+        let plain = UuidFormat::builder().build().map_err(|e| e.to_string())?;
+        if format != UuidFormat::STANDARD || plain != UuidFormat::STANDARD {
+            return Err("a format of no option is not STANDARD".into());
+        }
+        formats.push(("STANDARD", UuidFormat::STANDARD));
+        formats.push(("a format built with no option", plain));
+        formats.push(("the default format", UuidFormat::default()));
+    }
+    if let Asked::Value(value) = &case.asked {
+        for (name, format) in &formats {
+            judge_write(case, format, value).map_err(|what| format!("{name}: {what}"))?;
+        }
+        return Ok(Asking::Asked);
+    }
+    for (name, format) in &formats {
+        judge_read(case, format).map_err(|what| format!("{name}: {what}"))?;
+    }
+    Ok(Asking::Asked)
+}
+
+/// Asks a text's case of every read of the format, of its text and its octets, whole and as a
+/// slice of a larger text; then the writes that its answer asks.
+fn judge_read(case: &Case, format: &UuidFormat) -> Result<(), String> {
     let (octets, units): (Vec<u8>, Option<&str>) = match &case.asked {
         Asked::Text(text) => (text.as_bytes().to_vec(), Some(text)),
         Asked::Octets(octets) => (octets.clone(), None),
@@ -319,32 +358,36 @@ fn judge(case: &Case) -> Result<Asking, String> {
     let mut larger = vec![b'9'];
     larger.extend(&octets);
     larger.push(b'9');
-    let slice = &larger[1..=octets.len()];
-    let mut said = vec![
-        ("bytes", ask(&parser, &octets)),
-        ("slice of bytes", ask(&parser, slice)),
-    ];
+    let mut said = ask(format, "bytes", &octets)?;
+    said.extend(ask(format, "slice of bytes", &larger[1..=octets.len()])?);
     if let Some(text) = units {
-        let larger = format!("9{text}9");
-        said.push(("text", ask(&parser, text)));
-        said.push(("slice of text", ask(&parser, &larger[1..=text.len()])));
-    }
-    if case.options.is_empty() {
-        let plain = UuidParser::builder().build().map_err(|e| e.to_string())?;
-        let free = parse(&octets);
-        said.push(("parse", said_of(free)));
-        said.push(("ANY", said_of(UuidParser::ANY.parse(&octets))));
-        said.push(("a parser built with no option", ask(&plain, &octets)));
-        if parser != UuidParser::ANY || plain != UuidParser::ANY {
-            return Err("a parser of no option is not ANY".into());
-        }
+        let larger = format!("\u{1f600}{text}\u{e9}");
+        said.extend(ask(format, "text", text)?);
+        said.extend(ask(format, "slice of text", &larger[4..4 + text.len()])?);
     }
     for (entry, said) in said {
         if said != expected {
             return Err(format!("{entry}: expected {expected:?}, answered {said:?}"));
         }
     }
-    Ok(Asking::Asked)
+    if let Some(text) = units {
+        write_text(format, text, &expected)?;
+    }
+    match &case.answer {
+        Answer::Accepted(value, Some(written)) => {
+            let id = uuid_of(value["octets"].as_str().ok_or("no octets")?);
+            writes(format, id, &Ok(written.clone()))
+        }
+        Answer::Constraint(_) => {
+            // The value of a text refused for an option, read again with no option and written
+            // again under the case's, is refused for the same option.
+            let id = UuidFormat::STANDARD
+                .read(&octets)
+                .map_err(|e| format!("read again with no option: {e:?}"))?;
+            writes(format, id, &Err(expected))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// The suite counts code points, and the library counts the bytes of a text's UTF-8, which are the
@@ -366,24 +409,169 @@ fn byte_index(text: Option<&str>, octets: &[u8], index: usize) -> Result<usize, 
     }
 }
 
-fn judge_write(case: &Case, value: &Value) -> Result<Asking, String> {
+/// Every read of the format, each named, of one text; each refusal is held to agree with the
+/// read's, and each check to its verdict.
+fn ask<T: AsRef<[u8]> + ?Sized>(
+    format: &UuidFormat,
+    form: &str,
+    text: &T,
+) -> Result<Vec<(String, Said)>, String> {
+    let read = format.read(text);
+    let said = said_of(read);
+    let verdict = read.ok();
+    let named = |entry: &str| format!("{entry} of {form}");
+    let mut all = vec![(named("read"), said.clone())];
+    let agree = |entry: &str, ok: bool| {
+        if ok {
+            Ok(())
+        } else {
+            Err(format!("{}: does not agree with read", named(entry)))
+        }
+    };
+    agree("try_read", format.try_read(text) == verdict)?;
+    agree("is_valid", format.is_valid(text) == verdict.is_some())?;
+    let given = format.read_str(text);
+    match given {
+        Ok(given) => agree("read_str", given.as_bytes() == text.as_ref())?,
+        Err(refusal) => all.push((named("read_str"), said_of(Err(refusal)))),
+    }
+    agree("try_read_str", format.try_read_str(text) == given.ok())?;
+    let halves = |most: u64, least: u64| Uuid::from_u64_pair(most, least);
+    match format.read_value(text, halves) {
+        Ok(id) => all.push((named("read_value"), said_of(Ok(id)))),
+        Err(refusal) => all.push((named("read_value"), said_of(Err(refusal)))),
+    }
+    let mut calls = 0;
+    let quiet = format.try_read_value(text, |most, least| {
+        calls += 1;
+        halves(most, least)
+    });
+    agree(
+        "try_read_value",
+        quiet == verdict && calls == usize::from(verdict.is_some()),
+    )?;
+    Ok(all)
+}
+
+/// The write of a text, which appends it as given where the read reads it and refuses it as the
+/// read does.
+fn write_text(format: &UuidFormat, text: &str, expected: &Said) -> Result<(), String> {
+    let mut sink = String::from(BEFORE);
+    let mut octets = BEFORE.as_bytes().to_vec();
+    let answers = [
+        format.write_str(&mut sink, text),
+        format.write_str(&mut octets, text),
+    ];
+    let accepted = matches!(expected, Said::Accepted(..));
+    for answer in answers {
+        match (answer, accepted) {
+            (Ok(()), true) => {}
+            (Err(refusal), false) => {
+                let said = said_of(Err(refusal));
+                if said != *expected {
+                    return Err(format!(
+                        "write_str: expected {expected:?}, refused {said:?}"
+                    ));
+                }
+            }
+            (answer, _) => return Err(format!("write_str: expected {expected:?}, {answer:?}")),
+        }
+    }
+    let wanted = if accepted {
+        format!("{BEFORE}{text}")
+    } else {
+        BEFORE.into()
+    };
+    if sink != wanted || octets != wanted.as_bytes() {
+        return Err(format!(
+            "write_str: the sink holds {sink:?}, and {wanted:?} was wanted"
+        ));
+    }
+    if format.is_writable_str(text) != accepted {
+        return Err("is_writable_str does not agree with write_str".into());
+    }
+    Ok(())
+}
+
+/// Writes a UUID through every write of the format, into a `String` and into octets that hold text
+/// already, by the UUID and by its halves, and holds each to the one answer: the text written, read
+/// back by the format as the same UUID, or the refusal, with the variant and the four version bits
+/// of the UUID, and the sink as it was.
+fn writes(format: &UuidFormat, id: Uuid, wanted: &Result<String, Said>) -> Result<(), String> {
+    let (most, least) = id.as_u64_pair();
+    let mut answers = Vec::new();
+    for entry in ["write", "write_parts"] {
+        let mut sink = String::from(BEFORE);
+        let mut octets = BEFORE.as_bytes().to_vec();
+        let (text, bytes) = if entry == "write" {
+            (format.write(&mut sink, id), format.write(&mut octets, id))
+        } else {
+            (
+                format.write_parts(&mut sink, most, least),
+                format.write_parts(&mut octets, most, least),
+            )
+        };
+        answers.push((format!("{entry} into a String"), text, sink.into_bytes()));
+        answers.push((format!("{entry} into octets"), bytes, octets));
+    }
+    let checks = [
+        format.is_writable(id),
+        format.is_writable_parts(most, least),
+    ];
+    if checks != [wanted.is_ok(); 2] {
+        return Err(format!("the checks of a write answer {checks:?}"));
+    }
+    for (entry, answer, sink) in answers {
+        let held = sink
+            .strip_prefix(BEFORE.as_bytes())
+            .ok_or(format!("{entry}: the sink lost what it held"))?;
+        match (answer, wanted) {
+            (Ok(()), Ok(written)) => {
+                if held != written.as_bytes() {
+                    return Err(format!("{entry}: expected {written}, wrote {held:?}"));
+                }
+                if format.read(written) != Ok(id) {
+                    return Err(format!("{entry}: {written} is not read back as the UUID"));
+                }
+            }
+            (Err(refusal), Err(expected)) => {
+                let said = said_of(Err(refusal));
+                if said != *expected || !held.is_empty() {
+                    return Err(format!("{entry}: expected {expected:?}, refused {said:?}"));
+                }
+                let UuidParserError::Constraint {
+                    variant: found,
+                    version_bits,
+                    ..
+                } = refusal
+                else {
+                    return Err(format!("{entry}: {refusal:?} is no constraint"));
+                };
+                if (found, version_bits) != (variant(id), id.as_bytes()[6] >> 4) {
+                    return Err(format!("{entry}: {refusal:?} is not of the UUID"));
+                }
+            }
+            (answer, wanted) => return Err(format!("{entry}: expected {wanted:?}, {answer:?}")),
+        }
+    }
+    Ok(())
+}
+
+/// A `value` case, written through every write of the format.
+fn judge_write(case: &Case, format: &UuidFormat, value: &Value) -> Result<(), String> {
     let Answer::Written(written) = &case.answer else {
         return Err("is no write that this port has".into());
     };
     let octets = value["octets"].as_str().ok_or("no octets")?;
     let id = uuid_of(octets);
-    let text = id.to_string();
-    if text != *written {
-        return Err(format!("expected {written}, wrote {text}"));
-    }
     if hex(id.as_bytes()) != octets {
         return Err("the octets are not kept".into());
     }
-    Ok(Asking::Asked)
+    writes(format, id, &Ok(written.clone()))
 }
 
 fn make(options: &Map<String, Value>) -> Result<Made, String> {
-    let mut builder = UuidParser::builder();
+    let mut builder = UuidFormat::builder();
     for (name, value) in options {
         let list = || value.as_array().ok_or(format!("{name} is no list"));
         builder = match name.as_str() {
@@ -412,7 +600,7 @@ fn make(options: &Map<String, Value>) -> Result<Made, String> {
             }
         };
     }
-    Ok(builder.build().map_or(Made::Refused, Made::Parser))
+    Ok(builder.build().map_or(Made::Refused, Made::Format))
 }
 
 fn variant_named(name: &str) -> Result<Variant, String> {
@@ -423,10 +611,6 @@ fn variant_named(name: &str) -> Result<Variant, String> {
         "RESERVED_FUTURE" => Variant::ReservedFuture,
         other => return Err(format!("{other} is no variant")),
     })
-}
-
-fn ask<T: AsRef<[u8]> + ?Sized>(parser: &UuidParser, text: &T) -> Said {
-    said_of(parser.parse(text))
 }
 
 fn said_of(answer: Result<Uuid, UuidParserError>) -> Said {

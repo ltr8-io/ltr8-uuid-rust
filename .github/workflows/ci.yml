@@ -54,6 +54,13 @@ jobs:
       - name: Build without the standard library
         run: cargo build --locked --target thumbv7m-none-eabi
 
+      # Without the feature `alloc` the library needs no allocator, and has every read and check.
+      - name: Build without alloc
+        run: cargo build --locked --target thumbv7m-none-eabi --no-default-features
+
+      - name: Lint without alloc
+        run: cargo clippy --locked --lib --no-default-features -- -D warnings
+
       - name: Test on the oldest dependencies
         run: ./scripts/test-lowest.sh
 

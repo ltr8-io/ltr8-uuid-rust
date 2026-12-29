@@ -1,7 +1,7 @@
 //! What the suite cannot hold of a read: a range of a larger text, a text of any size, and a text
 //! that is not UTF-8.
 
-use ltr8_uuid::{Reason, Uuid, UuidParser, UuidParserError};
+use ltr8_uuid::{Reason, Uuid, UuidFormat, UuidParserError};
 
 const TEXT: &str = "f81d4fae-7dec-11d0-a765-00a0c91e6bf6";
 
@@ -9,14 +9,20 @@ const TEXT: &str = "f81d4fae-7dec-11d0-a765-00a0c91e6bf6";
 type Read = Result<Uuid, (Reason, usize)>;
 
 fn parse<T: AsRef<[u8]> + ?Sized>(text: &T) -> Read {
-    ltr8_uuid::parse(text).map_err(|refusal| match refusal {
-        UuidParserError::Syntax { reason, index, .. } => (reason, index),
-        other => panic!("{other:?} is no syntax refusal"),
-    })
+    parse_with(&UuidFormat::STANDARD, text)
 }
 
-fn parse_with(parser: &UuidParser, text: &[u8]) -> Read {
-    parser.parse(text).map_err(|refusal| match refusal {
+/// The read of the format, held to agree with each of its other reads.
+fn parse_with<T: AsRef<[u8]> + ?Sized>(format: &UuidFormat, text: &T) -> Read {
+    let read = format.read(text);
+    assert_eq!(format.try_read(text), read.ok());
+    assert_eq!(format.is_valid(text), read.is_ok());
+    let given = format.read_str(text);
+    assert_eq!(given.map(|_| ()), read.map(|_| ()));
+    if let Ok(given) = given {
+        assert_eq!(given.as_bytes(), text.as_ref());
+    }
+    read.map_err(|refusal| match refusal {
         UuidParserError::Syntax { reason, index, .. } => (reason, index),
         other => panic!("{other:?} is no syntax refusal"),
     })
@@ -63,25 +69,25 @@ fn a_range_of_a_larger_text_is_read_as_if_it_were_alone() {
 /// assertions, which a test is: a read that was given the whole text would fail here.
 #[test]
 fn a_text_of_any_size_is_judged_by_its_first_37_bytes() {
-    let parser = UuidParser::ANY;
+    let format = UuidFormat::STANDARD;
     for size in [37, 38, 4096, 1 << 20, 64 << 20] {
         let mut text = vec![b'0'; size];
         text[..TEXT.len()].copy_from_slice(TEXT.as_bytes());
         assert_eq!(
-            parse_with(&parser, &text),
+            parse_with(&format, &text),
             syntax(Reason::Length, 36),
             "{size}"
         );
         // A fault past the 37th byte is not looked for, and one before it is found.
         text[40.min(size - 1)] = b'z';
         assert_eq!(
-            parse_with(&parser, &text),
+            parse_with(&format, &text),
             syntax(Reason::Length, 36),
             "{size}"
         );
         text[3] = b'z';
         assert_eq!(
-            parse_with(&parser, &text),
+            parse_with(&format, &text),
             syntax(Reason::Digit, 3),
             "{size}"
         );

@@ -3,7 +3,12 @@
 
 use std::collections::HashSet;
 
-use ltr8_uuid::{Uuid, parse};
+use ltr8_uuid::{Uuid, UuidFormat, UuidParserError};
+
+/// The library's read of every UUID.
+fn read(text: &str) -> Result<Uuid, UuidParserError> {
+    UuidFormat::STANDARD.read(text)
+}
 
 const TEXT: &str = "f81d4fae-7dec-11d0-a765-00a0c91e6bf6";
 const OCTETS: [u8; 16] = [
@@ -35,7 +40,7 @@ fn octets_of_another_number_than_16_make_no_uuid() {
 /// read in.
 #[test]
 fn the_text_is_lower_case_with_hyphens() {
-    let id = parse(&TEXT.to_uppercase()).expect("a UUID");
+    let id = read(&TEXT.to_uppercase()).expect("a UUID");
     assert_eq!(id.to_string(), TEXT);
     assert_eq!(format!("{id}"), TEXT);
     assert_eq!(Uuid::from_bytes(OCTETS).to_string(), TEXT);
@@ -52,7 +57,7 @@ fn the_text_is_lower_case_with_hyphens() {
 /// The octets are the 32 digits in order, the first the most significant.
 #[test]
 fn the_octets_are_the_digits_in_order() {
-    let id = parse(TEXT).expect("a UUID");
+    let id = read(TEXT).expect("a UUID");
     assert_eq!(id.as_bytes(), &OCTETS);
     assert_eq!(id, Uuid::from_bytes(OCTETS));
     assert_eq!(id.as_u128(), 0xf81d_4fae_7dec_11d0_a765_00a0_c91e_6bf6);
@@ -75,7 +80,7 @@ fn the_order_is_by_the_octets_as_unsigned_numbers() {
     ];
     let ids: Vec<Uuid> = texts
         .iter()
-        .map(|text| parse(text).expect("a UUID"))
+        .map(|text| read(text).expect("a UUID"))
         .collect();
     for (at, a) in ids.iter().enumerate() {
         for (other, b) in ids.iter().enumerate() {
@@ -91,9 +96,9 @@ fn the_order_is_by_the_octets_as_unsigned_numbers() {
 /// Two UUIDs are equal when their octets are, whatever case they were read in, and then hash alike.
 #[test]
 fn equality_and_the_hash_are_of_the_octets() {
-    let lower = parse(TEXT).expect("a UUID");
-    let upper = parse(&TEXT.to_uppercase()).expect("a UUID");
-    let other = parse("f81d4fae-7dec-11d0-a765-00a0c91e6bf7").expect("a UUID");
+    let lower = read(TEXT).expect("a UUID");
+    let upper = read(&TEXT.to_uppercase()).expect("a UUID");
+    let other = read("f81d4fae-7dec-11d0-a765-00a0c91e6bf7").expect("a UUID");
     assert_eq!(lower, upper);
     assert_ne!(lower, other);
     let set: HashSet<Uuid> = [lower, upper, other].into_iter().collect();
@@ -112,7 +117,7 @@ fn the_crates_own_read_takes_what_this_one_refuses() {
         assert!(Uuid::parse_str(text).is_ok(), "{text}");
         assert!(text.parse::<Uuid>().is_ok(), "{text}");
         assert!(Uuid::try_from(text).is_ok(), "{text}");
-        assert!(parse(text).is_err(), "{text}");
+        assert!(read(text).is_err(), "{text}");
     }
 }
 
@@ -120,7 +125,7 @@ fn the_crates_own_read_takes_what_this_one_refuses() {
 /// the library does not use the crate's.
 #[test]
 fn the_crates_own_version_answers_in_every_variant() {
-    let microsoft = parse("f81d4fae-7dec-41d0-c765-00a0c91e6bf6").expect("a UUID");
+    let microsoft = read("f81d4fae-7dec-41d0-c765-00a0c91e6bf6").expect("a UUID");
     assert_eq!(microsoft.get_version_num(), 4);
     assert_eq!(ltr8_uuid::version(microsoft), None);
     assert_eq!(Uuid::max().get_version_num(), 15);

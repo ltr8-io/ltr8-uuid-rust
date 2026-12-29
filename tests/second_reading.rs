@@ -5,8 +5,8 @@
 mod random;
 
 use ltr8_uuid::{
-    Constraint, Reason, Uuid, UuidParser, UuidParserError, Variant, parse, timestamp_field,
-    unix_millis, unix_nanos, variant, version,
+    Constraint, Reason, Uuid, UuidFormat, UuidParserError, Variant, timestamp_field, unix_millis,
+    unix_nanos, variant, version,
 };
 use random::Random;
 
@@ -157,7 +157,7 @@ fn random_texts_are_read_as_a_second_reading_reads_them() {
     let (mut accepted, mut refused) = (0, 0);
     for _ in 0..300_000 {
         let text = mutated(&mut random);
-        let said = parse(&text);
+        let said = UuidFormat::STANDARD.read(&text);
         match (reference(&text), said) {
             (Ok(bits), Ok(id)) => {
                 accepted += 1;
@@ -214,7 +214,7 @@ fn random_options_admit_what_a_second_reading_admits() {
             let count = random.below(6);
             (0..count).map(|_| random.below(18) as u8).collect()
         });
-        let mut builder = UuidParser::builder();
+        let mut builder = UuidFormat::builder();
         if let Some(variants) = &variants {
             builder = builder.variants(variants);
         }
@@ -229,7 +229,7 @@ fn random_options_admit_what_a_second_reading_admits() {
                 && variants
                     .as_ref()
                     .is_some_and(|v| !v.contains(&Variant::Ietf)));
-        let Ok(parser) = builder.build() else {
+        let Ok(format) = builder.build() else {
             assert!(makes_none, "{variants:?} {versions:?}");
             unbuilt += 1;
             continue;
@@ -238,7 +238,7 @@ fn random_options_admit_what_a_second_reading_admits() {
         built += 1;
         for _ in 0..20 {
             let text = fresh(&mut random);
-            let id: Uuid = parse(&text).expect("a UUID");
+            let id: Uuid = UuidFormat::STANDARD.read(&text).expect("a UUID");
             let own = variant(id);
             let wrong = if variants.as_ref().is_some_and(|v| !v.contains(&own)) {
                 Some(Constraint::Variants)
@@ -250,7 +250,7 @@ fn random_options_admit_what_a_second_reading_admits() {
             } else {
                 None
             };
-            match (parser.parse(&text), wrong) {
+            match (format.read(&text), wrong) {
                 (Ok(read), None) => assert_eq!(read, id),
                 (Err(UuidParserError::Constraint { constraint, .. }), Some(expected)) => {
                     assert_eq!(constraint, expected);
