@@ -3,7 +3,7 @@ name = "ltr8-uuid"
 version = "1.0.0"
 edition = "2024"
 rust-version = "1.85"
-description = "UUIDs (RFC 9562) for Rust: read a UUID strictly, and answer its variant, version and time"
+description = "UUIDs (RFC 9562) for Rust: read and write a UUID strictly, and answer its variant, version and time"
 license = "Apache-2.0"
 authors = ["David Ryan <oobles@users.noreply.github.com>"]
 repository = "https://github.com/ltr8-io/ltr8-uuid-rust"
@@ -18,6 +18,12 @@ include = ["/src/", "/CHANGELOG.md", "/LICENSE", "/NOTICE", "/README.md"]
 # 1.26.1, which Cargo.lock holds.
 uuid = { version = "1.6.0", default-features = false }
 
+[features]
+# The writes append to a `String` or a `Vec<u8>`. Without the feature the library needs no `alloc`,
+# and has every read and every check.
+default = ["alloc"]
+alloc = []
+
 [dev-dependencies]
 # Reads the hub's conformance suite.
 serde_json = "1.0.30"
@@ -25,4 +31,5 @@ serde_json = "1.0.30"
 [lints.rust]
 missing_debug_implementations = "deny"
 missing_docs = "deny"
-unsafe_code = "forbid"
+# The library forbids it in `src/lib.rs`. The one test that counts allocations allows it.
+unsafe_code = "deny"

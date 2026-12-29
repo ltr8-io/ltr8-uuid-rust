@@ -2,7 +2,7 @@
 //! reading, but it holds nothing of the text, and a test that compared less would let a refused
 //! byte into it.
 
-use ltr8_uuid::{BuildError, UuidParser, Variant, parse};
+use ltr8_uuid::{BuildError, UuidFormat, Variant};
 
 const TEXT: &str = "f81d4fae-7dec-11d0-a765-00a0c91e6bf6";
 
@@ -75,7 +75,7 @@ fn a_refusal_of_the_syntax_says_what_and_where_and_nothing_of_the_text() {
         ),
     ];
     for (text, message, debug) in cases {
-        let refusal = parse(text).expect_err(text);
+        let refusal = UuidFormat::STANDARD.read(text).expect_err(text);
         assert_eq!(refusal.to_string(), message, "{text:?}");
         assert_eq!(format!("{refusal:?}"), debug, "{text:?}");
     }
@@ -84,52 +84,68 @@ fn a_refusal_of_the_syntax_says_what_and_where_and_nothing_of_the_text() {
 /// A refusal for an option says which option refused it, and holds nothing of the UUID.
 #[test]
 fn a_refusal_of_an_option_names_the_option_and_holds_nothing_of_the_uuid() {
-    let versions = UuidParser::builder()
+    let versions = UuidFormat::builder()
         .versions(&[4])
         .build()
-        .expect("a parser");
-    let refusal = versions.parse(TEXT).expect_err("refused");
+        .expect("a format");
+    let refusal = versions.read(TEXT).expect_err("refused");
     assert_eq!(
         refusal.to_string(),
-        "the version is not one of the parser's versions"
+        "the version is not one of the format's versions"
     );
     assert_eq!(
         format!("{refusal:?}"),
-        "Constraint { constraint: Versions }"
+        "Constraint { constraint: Versions, variant: Ietf, version_bits: 1 }"
     );
-    let variants = UuidParser::builder()
+    let variants = UuidFormat::builder()
         .variants(&[Variant::Ietf])
         .build()
-        .expect("a parser");
+        .expect("a format");
     let refusal = variants
-        .parse("00000000-0000-0000-0000-000000000000")
+        .read("00000000-0000-0000-0000-000000000000")
         .expect_err("refused");
     assert_eq!(
         refusal.to_string(),
-        "the variant is not one of the parser's variants"
+        "the variant is not one of the format's variants"
+    );
+    assert_eq!(
+        format!("{refusal:?}"),
+        "Constraint { constraint: Variants, variant: NcsCompatible, version_bits: 0 }"
+    );
+    // A write's refusal is the read's, word for word.
+    let mut sink = String::new();
+    let written = variants
+        .write(&mut sink, ltr8_uuid::Uuid::max())
+        .expect_err("refused");
+    assert_eq!(
+        (written.to_string(), format!("{written:?}")),
+        (
+            "the variant is not one of the format's variants".into(),
+            "Constraint { constraint: Variants, variant: ReservedFuture, version_bits: 15 }".into()
+        )
     );
 }
 
-/// Each reason that options make no parser, in words.
+/// Each reason that options make no format, in words.
 #[test]
 fn a_build_refusal_says_why() {
-    let built = |builder: ltr8_uuid::UuidParserBuilder| builder.build().expect_err("refused");
+    let built = |builder: ltr8_uuid::UuidFormatBuilder| builder.build().expect_err("refused");
     let messages = [
         (
-            built(UuidParser::builder().variants(&[])),
+            built(UuidFormat::builder().variants(&[])),
             "variants is empty, so it admits nothing",
         ),
         (
-            built(UuidParser::builder().versions(&[])),
+            built(UuidFormat::builder().versions(&[])),
             "versions is empty, so it admits nothing",
         ),
         (
-            built(UuidParser::builder().versions(&[4, 16])),
+            built(UuidFormat::builder().versions(&[4, 16])),
             "a version is above 15, and no UUID has one",
         ),
         (
             built(
-                UuidParser::builder()
+                UuidFormat::builder()
                     .variants(&[Variant::MicrosoftCompatible])
                     .versions(&[4]),
             ),
@@ -139,39 +155,39 @@ fn a_build_refusal_says_why() {
     for (refusal, message) in messages {
         assert_eq!(refusal.to_string(), message);
     }
-    let refusal: BuildError = built(UuidParser::builder().variants(&[]));
+    let refusal: BuildError = built(UuidFormat::builder().variants(&[]));
     assert_eq!(
         format!("{refusal:?}"),
         "BuildError(\"variants is empty, so it admits nothing\")"
     );
 }
 
-/// A parser and a builder show the lists they were made from, and not the bits that hold them.
+/// A format and a builder show the lists they were made from, and not the bits that hold them.
 #[test]
-fn a_parser_shows_its_lists() {
+fn a_format_shows_its_lists() {
     assert_eq!(
-        format!("{:?}", UuidParser::ANY),
-        "UuidParser { variants: [NcsCompatible, Ietf, MicrosoftCompatible, ReservedFuture], \
+        format!("{:?}", UuidFormat::STANDARD),
+        "UuidFormat { variants: [NcsCompatible, Ietf, MicrosoftCompatible, ReservedFuture], \
          versions: None }"
     );
-    let parser = UuidParser::builder()
+    let format = UuidFormat::builder()
         .variants(&[Variant::ReservedFuture, Variant::Ietf])
         .versions(&[7, 4, 4])
         .build()
-        .expect("a parser");
+        .expect("a format");
     assert_eq!(
-        format!("{parser:?}"),
-        "UuidParser { variants: [Ietf, ReservedFuture], versions: Some([4, 7]) }"
+        format!("{format:?}"),
+        "UuidFormat { variants: [Ietf, ReservedFuture], versions: Some([4, 7]) }"
     );
     assert_eq!(
-        format!("{:?}", UuidParser::builder().versions(&[16])),
-        "UuidParserBuilder { variants: None, versions: Some([]), out_of_range: true }"
+        format!("{:?}", UuidFormat::builder().versions(&[16])),
+        "UuidFormatBuilder { variants: None, versions: Some([]), out_of_range: true }"
     );
-    let pretty = format!("{:#?}", UuidParser::builder().variants(&[Variant::Ietf]));
+    let pretty = format!("{:#?}", UuidFormat::builder().variants(&[Variant::Ietf]));
     assert_eq!(
         pretty.lines().collect::<Vec<_>>(),
         [
-            "UuidParserBuilder {",
+            "UuidFormatBuilder {",
             "    variants: Some(",
             "        [",
             "            Ietf,",

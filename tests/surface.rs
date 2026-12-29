@@ -1,4 +1,4 @@
-//! What a program that uses the library sees: the types, the errors and the parser.
+//! What a program that uses the library sees: the types, the errors and the format.
 #![deny(unreachable_patterns)]
 
 use std::collections::HashSet;
@@ -6,38 +6,112 @@ use std::error::Error;
 use std::panic::{RefUnwindSafe, UnwindSafe};
 
 use ltr8_uuid::{
-    BuildError, Constraint, Reason, Uuid, UuidParser, UuidParserBuilder, UuidParserError, Variant,
-    parse,
+    BuildError, Constraint, Reason, Sink, Uuid, UuidFormat, UuidFormatBuilder, UuidParserError,
+    Variant,
 };
 
 const TEXT: &str = "f81d4fae-7dec-11d0-a765-00a0c91e6bf6";
 
-/// Every public type is sent between threads, shared, and unwound through, and has `Debug`: a
-/// field that is not would take one away in silence.
-#[test]
-fn the_types_are_send_sync_unwind_safe_and_debug() {
-    fn all<
+fn parse(text: &str) -> Result<Uuid, UuidParserError> {
+    UuidFormat::STANDARD.read(text)
+}
+
+/// Every public type is sent between threads, shared, and unwound through, is `Copy`, and has
+/// `Debug`: a field that is not would take one away in silence. The assertion is made when the
+/// tests are compiled, and a type that loses one does not compile.
+const _: () = {
+    const fn all<
         T: Send + Sync + UnwindSafe + RefUnwindSafe + std::fmt::Debug + Clone + Copy + 'static,
     >() {
     }
-    all::<UuidParser>();
-    all::<UuidParserBuilder>();
+    all::<UuidFormat>();
+    all::<UuidFormatBuilder>();
     all::<UuidParserError>();
     all::<BuildError>();
     all::<Reason>();
     all::<Constraint>();
     all::<Variant>();
+};
+
+/// The two sinks are the host's types, each sent and shared as the host's type is.
+#[test]
+fn the_sinks_are_a_string_and_octets() {
+    fn sink<T: Sink + Send + Sync + UnwindSafe + RefUnwindSafe + Default>() -> T {
+        T::default()
+    }
+    let mut text: String = sink();
+    let mut octets: Vec<u8> = sink();
+    UuidFormat::STANDARD.write(&mut text, Uuid::nil()).unwrap();
+    UuidFormat::STANDARD
+        .write(&mut octets, Uuid::nil())
+        .unwrap();
+    assert_eq!(text.as_bytes(), octets);
 }
 
-/// A parser of every UUID is a constant, so a program holds one in a `static`.
-const ANY: UuidParser = UuidParser::ANY;
-static BUILDER: UuidParserBuilder = UuidParser::builder();
+/// The format of no option is a constant, so a program holds one in a `static`, and it is the
+/// default and what a builder given nothing makes.
+const ANY: UuidFormat = UuidFormat::STANDARD;
+static BUILDER: UuidFormatBuilder = UuidFormat::builder();
 
 #[test]
-fn a_parser_and_a_builder_can_be_constants() {
-    assert_eq!(ANY.parse(TEXT), parse(TEXT));
+fn a_format_and_a_builder_can_be_constants() {
+    assert_eq!(ANY.read(TEXT), parse(TEXT));
     assert_eq!(BUILDER.build(), Ok(ANY));
-    assert_eq!(UuidParserBuilder::default(), BUILDER);
+    assert_eq!(UuidFormatBuilder::default(), BUILDER);
+    assert_eq!(UuidFormat::default(), ANY);
+}
+
+/// A format built again from what its accessors answer is equal to the first, and reads and writes
+/// as it does. `variants` answers nothing where every variant is admitted, as where it is not
+/// given, and `versions` answers a list where one is given, every version among them.
+#[test]
+fn a_format_built_again_from_its_accessors_is_equal() {
+    let all = [
+        Variant::NcsCompatible,
+        Variant::Ietf,
+        Variant::MicrosoftCompatible,
+        Variant::ReservedFuture,
+    ];
+    let every: Vec<u8> = (0..16).collect();
+    let formats = [
+        UuidFormat::STANDARD,
+        UuidFormat::builder().variants(&all).build().unwrap(),
+        UuidFormat::builder().versions(&every).build().unwrap(),
+        UuidFormat::builder()
+            .variants(&[Variant::ReservedFuture, Variant::Ietf])
+            .versions(&[7, 0, 7, 15])
+            .build()
+            .unwrap(),
+        UuidFormat::builder()
+            .variants(&[Variant::NcsCompatible])
+            .build()
+            .unwrap(),
+    ];
+    let answers = [
+        (None, None),
+        (None, None),
+        (None, Some(every.clone())),
+        (
+            Some(vec![Variant::Ietf, Variant::ReservedFuture]),
+            Some(vec![0, 7, 15]),
+        ),
+        (Some(vec![Variant::NcsCompatible]), None),
+    ];
+    for (format, (variants, versions)) in formats.into_iter().zip(answers) {
+        assert_eq!(format.variants().map(<[_]>::to_vec), variants, "{format:?}");
+        assert_eq!(format.versions().map(<[_]>::to_vec), versions, "{format:?}");
+        let mut builder = UuidFormat::builder();
+        if let Some(variants) = format.variants() {
+            builder = builder.variants(variants);
+        }
+        if let Some(versions) = format.versions() {
+            builder = builder.versions(versions);
+        }
+        assert_eq!(builder.build(), Ok(format));
+    }
+    // The accessors are constants too.
+    const LISTED: Option<&[u8]> = ANY.versions();
+    assert_eq!(LISTED, None);
 }
 
 /// The errors and their enums may gain a member, so a `match` has an arm for the rest. With
@@ -85,13 +159,13 @@ fn the_variants_are_the_four_there_are() {
 fn a_refusal_is_one_error_with_no_source() {
     let refusal = parse("f81d4fae-7dec").expect_err("refused");
     assert!(refusal.source().is_none());
-    let parser = UuidParser::builder()
+    let format = UuidFormat::builder()
         .versions(&[4])
         .build()
-        .expect("a parser");
-    let refusal = parser.parse(TEXT).expect_err("refused");
+        .expect("a format");
+    let refusal = format.read(TEXT).expect_err("refused");
     assert!(refusal.source().is_none());
-    let built = UuidParser::builder()
+    let built = UuidFormat::builder()
         .variants(&[])
         .build()
         .expect_err("refused");
@@ -108,7 +182,8 @@ fn the_uuid_is_the_crates() {
 }
 
 /// The one runtime dependency is the `uuid` crate, with none of its features, at the oldest version
-/// that works, which `scripts/test-lowest.sh` runs the tests on.
+/// that works, which `scripts/test-lowest.sh` runs the tests on; and the library's one feature is
+/// `alloc`.
 #[test]
 fn the_one_dependency_is_the_uuid_crate_with_no_feature() {
     let manifest = include_str!("../Cargo.toml");
@@ -127,6 +202,8 @@ fn the_one_dependency_is_the_uuid_crate_with_no_feature() {
         ["uuid = { version = \"1.6.0\", default-features = false }"]
     );
     assert_eq!(section("dev-dependencies"), ["serde_json = \"1.0.30\""]);
+    // The one feature, on by default, is the writes into a `String` or a `Vec<u8>`.
+    assert_eq!(section("features"), ["default = [\"alloc\"]", "alloc = []"]);
     let lowest = include_str!("../scripts/test-lowest.sh");
     assert!(
         lowest.contains("uuid --precise 1.6.0") && lowest.contains("serde_json --precise 1.0.30")

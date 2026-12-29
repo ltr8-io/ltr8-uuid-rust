@@ -1,6 +1,8 @@
 use core::error::Error;
 use core::fmt;
 
+use crate::inspect::Variant;
+
 /// Why a text is refused as no UUID.
 ///
 /// A minor version may add a reason; a caller that matches every reason keeps a default arm.
@@ -23,17 +25,21 @@ pub enum Reason {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Constraint {
-    /// The UUID's variant is not one of the parser's `variants`.
+    /// The UUID's variant is not one of the format's `variants`.
     Variants,
-    /// The UUID is not of the IETF variant, or its version is not one of the parser's `versions`.
+    /// The UUID is not of the IETF variant, or its version is not one of the format's `versions`.
     Versions,
 }
 
-/// A text refused, or a UUID that a parser's options refuse.
+/// A text refused, or a UUID that a format's options refuse, of a read or of a write.
 ///
-/// A refusal holds nothing of the input, so it is safe to log: a reason and an index, or the
-/// option that refused a UUID, and no byte of the text and no UUID read from it. A caller who shows
-/// its text quotes it itself.
+/// A refusal holds nothing of the text, so it is safe to log: a reason and an index; or the option
+/// that refused a UUID, with the two things of the UUID that the options judge, its variant and
+/// the four bits of its version field. Those are six of its 128 bits, and the error holds no other:
+/// no byte of the text and not the UUID. A caller who shows its text quotes it itself, and one who
+/// wants the UUID that a format refused reads the text with [`UuidFormat::STANDARD`].
+///
+/// [`UuidFormat::STANDARD`]: crate::UuidFormat::STANDARD
 ///
 /// Both variants are `#[non_exhaustive]`, so that a member can be added to either, and a program
 /// cannot make one:
@@ -44,13 +50,17 @@ pub enum Constraint {
 /// ```
 ///
 /// ```compile_fail,E0639
-/// use ltr8_uuid::{Constraint, UuidParserError};
-/// let _ = UuidParserError::Constraint { constraint: Constraint::Variants };
+/// use ltr8_uuid::{Constraint, UuidParserError, Variant};
+/// let _ = UuidParserError::Constraint {
+///     constraint: Constraint::Variants,
+///     variant: Variant::Ietf,
+///     version_bits: 4,
+/// };
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum UuidParserError {
-    /// The text is no UUID.
+    /// The text is no UUID. A write of a text gives it too, and a write of a UUID never does.
     #[non_exhaustive]
     Syntax {
         /// What is wrong.
@@ -58,11 +68,16 @@ pub enum UuidParserError {
         /// Where, in bytes from the start of the text. Every byte before it is ASCII.
         index: usize,
     },
-    /// The text is a UUID that the parser's options refuse.
+    /// The text is a UUID that the format's options refuse, or a write is of one.
     #[non_exhaustive]
     Constraint {
         /// The option that refuses it.
         constraint: Constraint,
+        /// The UUID's variant, which `variants` judges.
+        variant: Variant,
+        /// The four bits of the UUID's version field, 0 to 15, as they stand whatever the variant:
+        /// a version only in [`Variant::Ietf`], where `versions` judges them.
+        version_bits: u8,
     },
 }
 
@@ -78,8 +93,8 @@ impl fmt::Display for UuidParserError {
                 Reason::Length => write!(f, "the text is longer than 36 bytes, at byte {index}"),
             },
             Self::Constraint { constraint, .. } => f.write_str(match constraint {
-                Constraint::Variants => "the variant is not one of the parser's variants",
-                Constraint::Versions => "the version is not one of the parser's versions",
+                Constraint::Variants => "the variant is not one of the format's variants",
+                Constraint::Versions => "the version is not one of the format's versions",
             }),
         }
     }
@@ -87,7 +102,7 @@ impl fmt::Display for UuidParserError {
 
 impl Error for UuidParserError {}
 
-/// Options that make no parser. Its message says why.
+/// Options that make no format. Its message says why.
 ///
 /// Its field is private, so that a program cannot make one, and a reason can be added:
 ///

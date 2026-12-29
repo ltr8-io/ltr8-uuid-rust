@@ -1,11 +1,11 @@
 # ltr8-uuid — RFC 9562 UUIDs
 
-A Rust library that reads the text of a UUID strictly and answers what its bits mean. It makes no
-UUID.
+A Rust library that reads and writes the text of a UUID strictly and answers what its bits mean. It
+makes no UUID.
 
 `src/read.rs` reads the text, `src/inspect.rs` answers the variant, the version and the time, and
-`src/parser.rs` holds the parser and its options. `src/error.rs` holds the refusals, and
-`src/lib.rs` the exports and `parse`.
+`src/format.rs` holds the format, its options, its reads and its writes. `src/sink.rs` holds the
+sealed trait of what a write appends to, `src/error.rs` the refusals, and `src/lib.rs` the exports.
 
 `README.md` is the account a consumer reads.
 
@@ -27,8 +27,9 @@ Five rules are the project's:
 - **The value's type is the language's, where it has one.** Rust has none, so the value is the
   `uuid` crate's `Uuid`, which the library exports and defines no type beside. The library reads the
   text itself, and adds what the type lacks as functions over it.
-- **A read refuses with a typed error** that carries a stable reason and an index, or the option
-  broken. They are the contract between ports; the message is this port's own. No read panics.
+- **A read and a write refuse with a typed error** that carries a stable reason and an index, or the
+  option broken. They are the contract between ports; the message is this port's own. No read or
+  write panics.
 - **A change starts from an issue at the hub**, which a commit and a pull request name as
   `Refs ltr8-io/ltr8-uuid#N` and never close: an issue that names ports is closed at the hub, when
   its fix is released in every port it names. No issue is opened here, and no pull request is
@@ -47,6 +48,8 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps
 cargo build --locked --target thumbv7m-none-eabi    # a target with no standard library
+cargo build --locked --target thumbv7m-none-eabi --no-default-features    # and no alloc
+cargo clippy --locked --lib --no-default-features -- -D warnings
 ./scripts/test-lowest.sh    # the tests, on the oldest dependencies that Cargo.toml admits
 ./scripts/test-newest.sh    # on the newest uuid, in the job of stable Rust alone
 ```
@@ -121,7 +124,9 @@ major version is the project's, released in every port together under the rules 
 - `uuid` is the only runtime dependency, with its default features off, and `serde_json` the only
   dev-dependency. The version of `uuid` is the oldest that works, 1.6.0, and that of `serde_json`
   the oldest that is tested, 1.0.30 (`scripts/test-lowest.sh`).
-- No unsafe code, which `Cargo.toml` forbids. `#![no_std]`, and no use of `alloc` either.
+- No unsafe code, which `src/lib.rs` forbids; `Cargo.toml` denies it, so that the one test that
+  counts allocations may allow it. `#![no_std]`, and `alloc` only by the feature `alloc`, on by
+  default, which the writes into a `String` or a `Vec<u8>` need and nothing else.
 - **A comment says why, never what.** Present tense, current contract: no dates, no "used to", no
   "no longer". An edit deletes the comments it makes untrue. The public surface is the one place a
   comment says what.
@@ -142,21 +147,57 @@ Each is easy to break silently; the test that holds it is named.
   since a `u8` cannot hold one. A case of an option that the reader does not know fails the case
   (`a_case_of_an_option_not_known_fails`), and a wrong answer in a case is found
   (`a_wrong_answer_fails`).
+- **The reader asks every read and write of the format**: `read`, `try_read`, `is_valid`,
+  `read_str`, `try_read_str`, `read_value` and `try_read_value` of a text's bytes, of its `str`,
+  and of each as a slice of a larger text; and of no option, `STANDARD`, a format built with none
+  and the default too. Every accepted value is written by `write` and `write_parts` into a `String`
+  and a `Vec<u8>` that hold text already, held to `written` and read back, with `is_writable` and
+  `is_writable_parts`; every text by `write_str`, with `is_writable_str`; and the value of a text
+  refused for an option, read again with none, is written again and refused for the same option
+  (`the_port_answers_every_case`).
 - **The characters are judged before the length**: a text is refused at the first byte out of
   place, and for its length only where every byte up to the 36th is in place, at its end or at 36
   (`the_length_is_refused_only_where_every_byte_is_in_place`, and the suite).
 - **One text form is read**, with no braces, no `urn:uuid:` and no form without hyphens, though the
   crate's own read takes them (`the_crates_own_read_takes_what_this_one_refuses`). The library never
   calls the crate's `parse_str`.
-- **A read costs the same whatever the length of the text**: `UuidParser::parse` gives `read` the
-  first 37 bytes at most, and `read` asserts that it has no more, so that a test builds with the
-  assertion on (`a_text_of_any_size_is_judged_by_its_first_37_bytes`).
-- **A refusal says what it says, and holds nothing of the input**: each message and each `Debug` is
-  compared whole, and a parser and a builder show their lists and not the bits that hold them
+- **A read costs the same whatever the length of the text**: the format gives `read` the first 37
+  bytes at most, and `read` asserts that it has no more, so that a test builds with the assertion on
+  (`a_text_of_any_size_is_judged_by_its_first_37_bytes`).
+- **The reads of a format agree, and the checks answer exactly where the read or write succeeds**,
+  over generated texts and UUIDs under generated options
+  (`the_checks_and_the_reads_agree_with_the_read_and_the_write`).
+- **A write is judged as the read of the text it would write**, under every set of options of the
+  hub's `writing-options` family, in upper case and lower, and writes the lower-case text
+  (`a_write_under_options_is_judged_as_the_read_of_its_text`,
+  `a_write_names_variants_before_versions`); what a caller hands it, the Nil, the default and the
+  Max UUIDs among them, is judged so and panics nowhere
+  (`what_a_caller_hands_a_write_is_judged_as_the_read_of_its_text`).
+- **A write's spelling is the crate's `Display`**, the octets' digits in lower case, read back as the
+  same UUID (`a_write_spells_the_octets_in_lower_case`).
+- **A write appends, and a refused write leaves the sink as it was given**
+  (`a_write_appends_and_a_refused_one_leaves_the_sink_as_it_was`); a write of a text is the read of
+  it, its case kept (`a_write_of_a_text_is_the_read_of_it`).
+- **A refusal of an option carries the UUID's variant and the four bits of its version field**,
+  from a read and from each write, for every variant and version, listed and not
+  (`a_refusal_of_an_option_carries_the_variant_and_the_version_bits_of_the_uuid`).
+- **A value function is handed the two halves, and called once after the text is judged, never
+  for a text refused**; `write_parts` takes the same halves
+  (`a_value_function_is_handed_the_halves_and_the_parts_write_them`).
+- **An index counts bytes, and every byte before it is ASCII**, of a character beyond U+FFFF and of
+  an octet that is no UTF-8, in a read, a ranged read and a write of a text
+  (`an_index_counts_bytes_and_every_byte_before_it_is_ascii`).
+- **No read, check or refused write allocates, and a write allocates only what its sink grows by**
+  (`tests/allocations.rs`).
+- **A field's type binds to one read and one write of a format**, a caller's own type through
+  `read_value` and `write_parts`, and a caller's own error is made with `map_err` (`tests/tie.rs`).
+- **A refusal says what it says, and holds nothing of the text**: each message and each `Debug` is
+  compared whole, and a format and a builder show their lists and not the bits that hold them
   (`a_refusal_of_the_syntax_says_what_and_where_and_nothing_of_the_text`,
   `a_refusal_of_an_option_names_the_option_and_holds_nothing_of_the_uuid`,
+  `the_refusal_of_an_option_holds_nothing_of_the_uuid_but_what_was_judged`,
   `a_build_refusal_says_why`,
-  `a_parser_shows_its_lists`).
+  `a_format_shows_its_lists`).
 - **The reader of the suite names the version of the case format it found**, when it is not the one
   it reads (`a_suite_of_another_version_is_refused_by_name`).
 - **A UUID in a larger text is read from a slice of it**, and an index counts from the slice's start
@@ -174,14 +215,15 @@ Each is easy to break silently; the test that holds it is named.
   (`octets_of_another_number_than_16_make_no_uuid`).
 - **A list of an option is a set**: one that names a thing twice admits what it would named once
   (`a_list_that_names_a_thing_twice_admits_what_it_would_named_once`).
-- **Options that admit nothing make no parser**: an empty list, a version above 15, and `versions`
-  beside `variants` without `Ietf` (`an_empty_list_makes_no_parser`,
-  `a_version_that_is_no_version_makes_no_parser`,
-  `versions_beside_variants_without_the_ietf_make_no_parser`).
+- **Options that admit nothing make no format**: an empty list, a version above 15, and `versions`
+  beside `variants` without `Ietf` (`an_empty_list_makes_no_format`,
+  `a_version_that_is_no_version_makes_no_format`,
+  `versions_beside_variants_without_the_ietf_make_no_format`).
 - **`variants` is judged before `versions`**, and `versions` refuses a UUID of a variant that has
   none (`the_variants_are_judged_before_the_versions`).
-- **Two parsers are equal when they admit the same UUIDs**, and an unset `versions` is not every
-  version (`two_parsers_are_equal_when_they_admit_the_same`).
+- **Two formats are equal when they admit the same UUIDs**, and an unset `versions` is not every
+  version (`two_formats_are_equal_when_they_admit_the_same`); a format built again from its
+  accessors is equal to the first (`a_format_built_again_from_its_accessors_is_equal`).
 - **Every read agrees with a second reading** of random texts, written from the layout of the text
   and from the 128 bits as one number, and no text panics (`tests/second_reading.rs`).
 - **`UuidParserError`, `Reason` and `Constraint` are `#[non_exhaustive]`**, so that a new reason
@@ -189,14 +231,15 @@ Each is easy to break silently; the test that holds it is named.
   on the type holds: a program cannot make one. `BuildError` is no enum, and its private field does
   the same work, held by a `compile_fail` doctest on it. `Variant` is the four there are, and is not
   (`the_errors_and_their_enums_may_gain_a_member`, `the_variants_are_the_four_there_are`).
-- **Every public type is `Send`, `Sync`, `UnwindSafe` and `RefUnwindSafe`**
-  (`the_types_are_send_sync_unwind_safe_and_debug`), and a refusal has no `source`
+- **Every public type is `Send`, `Sync`, `UnwindSafe`, `RefUnwindSafe`, `Copy` and `Debug`**, which
+  `tests/surface.rs` asserts where it is compiled, and a refusal has no `source`
   (`a_refusal_is_one_error_with_no_source`).
-- **`UuidParser::ANY`, the builder and its setters work in a constant**, so that a parser with
-  options is a `static` (`a_parser_and_a_builder_can_be_constants`,
-  `a_parser_with_options_can_be_a_static`).
+- **`UuidFormat::STANDARD`, the builder and its setters work in a constant**, so that a format with
+  options is a `static` (`a_format_and_a_builder_can_be_constants`,
+  `a_format_with_options_can_be_a_static`).
 - **A list given twice to a setter replaces the first**, for each setter
   (`a_list_given_twice_replaces_the_first`).
-- **`Cargo.toml` asks for the oldest `uuid` that works, and no feature of it.**
-  `scripts/test-lowest.sh` runs the tests on it
-  (`the_one_dependency_is_the_uuid_crate_with_no_feature`).
+- **`Cargo.toml` asks for the oldest `uuid` that works, and no feature of it**, and its one feature
+  is `alloc`, on by default. `scripts/test-lowest.sh` runs the tests on that `uuid`
+  (`the_one_dependency_is_the_uuid_crate_with_no_feature`). The library builds without `alloc`
+  (the CI's build with `--no-default-features`).
