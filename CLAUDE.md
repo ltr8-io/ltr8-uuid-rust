@@ -62,15 +62,29 @@ toolchain is named on the command line to run another than the default: `cargo +
 The suite is pinned by its commit in `scripts/fetch-references.sh`, and moving it is a change like
 any other. **A suite that is not fetched fails the tests**, and is never skipped.
 `LTR8_HUB_UUID` names another checkout of the hub, so that the port is tested on a change to the
-suite before the pin moves. The same checkout holds `conformance/tools/ltr8cases.py`, whose `plant`
-copies the suite with wrong answers in it:
+suite before the pin moves; a checkout at another commit than the pin, or changed from its commit,
+is a fault and skips nothing.
 
-```bash
-python3 .references/hubs/ltr8-uuid/conformance/tools/ltr8cases.py plant --kind answer \
-  --cases .references/hubs/ltr8-uuid/conformance/cases --out "$DIR/conformance/cases"
-cp .references/hubs/ltr8-uuid/conformance/cases/README.md "$DIR/conformance/cases/"
-LTR8_HUB_UUID="$DIR" cargo test --test hub    # fails, and names each planted case
-```
+The suite's reader is `tests/reader/`, the reader of case format version 3 that every Rust port
+shares: its files are the same bytes in each, name no library, and are copied, never edited here
+alone. `tests/hub/adapter.rs` is this port's adapter, the one file of the reader that names the
+library, and `tests/hub/counts.rs` the figures of a run at the pin, which the run holds exactly;
+`LTR8_WRITE_COUNTS=<file> cargo test --test hub` writes them after a change. The test `hub` has a
+runner of its own, which runs every test or none: a filter, `--skip`, `--exact` and `--ignored` fail
+the run. So `cargo test <filter>` fails, at the target `hub`, whatever the filter matches elsewhere;
+a filter is given to one target, as `cargo test --lib <filter>` or `cargo test --test <name>
+<filter>`, and `--shuffle` is taken. Its tests plant wrong answers in the port's answers, in the
+README and, through the hub's own tool (`conformance/tools/ltr8cases.py plant`), in a copy of the
+suite, and fail unless the reader fails; and each hold of the reader, turned off by its name, is
+proved by a plant that passes only then (`each_hold_turned_off_lets_a_plant_pass`). The hub's tool
+runs on the Python that `LTR8_HUB_TOOLS_PYTHON` names, or `python3`, which must be 3.13 or later; an
+older one fails the tests that ask it. A copy is made under the temporary directory, which `TMPDIR`
+names. The tests build at `opt-level = 1`, by `[profile.test]` in `Cargo.toml`, which changes no
+build that a dependent of the crate makes; the test `hub` takes about 35 seconds on two threads.
+The suite runs with the default features. Without `alloc` the writes are absent, so
+`cargo test --no-default-features` does not compile: six test targets ask a write, `hub`,
+`allocations`, `format`, `messages`, `surface` and `tie`. The library without the feature is built
+and linted by the CI's own steps.
 
 `Cargo.lock` is committed, so that a dependency's new version breaks no build here. A change moves
 it. Those who use the library resolve their own.
@@ -141,20 +155,23 @@ major version is the project's, released in every port together under the rules 
 Each is easy to break silently; the test that holds it is named.
 
 - **Every case of the hub's suite runs and passes, but the two of `lone_surrogates`**, which the
-  port declares it lacks: no `&str` of Rust's holds one (`tests/hub`). The counts are asserted by
-  family and in all, and so are the README's table of capabilities, so a change of the pin changes
-  them. The three cases that list a version below 0 or of 2^53 - 1 run as refusals of the options,
-  since a `u8` cannot hold one. A case of an option that the reader does not know fails the case
-  (`a_case_of_an_option_not_known_fails`), and a wrong answer in a case is found
-  (`a_wrong_answer_fails`).
-- **The reader asks every read and write of the format**: `read`, `try_read`, `is_valid`,
-  `read_str`, `try_read_str`, `read_value` and `try_read_value` of a text's bytes, of its `str`,
-  and of each as a slice of a larger text; and of no option, `STANDARD`, a format built with none
-  and the default too. Every accepted value is written by `write` and `write_parts` into a `String`
-  and a `Vec<u8>` that hold text already, held to `written` and read back, with `is_writable` and
-  `is_writable_parts`; every text by `write_str`, with `is_writable_str`; and the value of a text
-  refused for an option, read again with none, is written again and refused for the same option
-  (`the_port_answers_every_case`).
+  port declares it lacks: no `&str` of Rust's holds one (`the_suite_passes`). The cases judged,
+  those each declaration skips, what the adapter leaves out by cause, and each question asked are
+  held exactly to `tests/hub/counts.rs`, so a change of the pin changes them. The three cases that
+  list a version below 0 or of 2^53 - 1 are held by no format, since a `u8` cannot hold one, and
+  are counted so. Each plant of the hub's tool is found (`each_plant_of_the_hub_s_tool_fails`),
+  and so is each hold of the reader turned off (`each_hold_turned_off_lets_a_plant_pass`).
+- **The reader asks every read and write of the format**, which `tests/hub/adapter.rs` states and
+  `tests/hub/counts.rs` counts: `read`, `try_read`, `is_valid`, `read_str`, `try_read_str`,
+  `read_value` and `try_read_value` of a text's `str`, its octets and a range of each; every
+  accepted value written by `write` and `write_parts` into a `String` and a `Vec<u8>`, empty and
+  with room, held to `written` and read back, with `is_writable` and `is_writable_parts`; every
+  text by `write_str`, with `is_writable_str`; and the value of a text refused for an option,
+  written again and refused for the same option (`the_suite_passes`). A refusal for an option
+  carries the variant and the version bits of its UUID, which the adapter computes from the case
+  and the reader holds both ways, of a read and of every write.
+- **The values of the suite are in the order of their octets**, by the crate's `Ord` and by their
+  lower-case text (`the_values_of_the_suite_are_in_the_order_of_their_octets`).
 - **The characters are judged before the length**: a text is refused at the first byte out of
   place, and for its length only where every byte up to the 36th is in place, at its end or at 36
   (`the_length_is_refused_only_where_every_byte_is_in_place`, and the suite).
@@ -198,8 +215,10 @@ Each is easy to break silently; the test that holds it is named.
   `the_refusal_of_an_option_holds_nothing_of_the_uuid_but_what_was_judged`,
   `a_build_refusal_says_why`,
   `a_format_shows_its_lists`).
-- **The reader of the suite names the version of the case format it found**, when it is not the one
-  it reads (`a_suite_of_another_version_is_refused_by_name`).
+- **The suite's reader refuses what the contract says it must fail**: an option it does not know,
+  an unknown member of a case, a README whose tables part from the adapter's listing, and a
+  checkout at another commit than the pin, each a fault of the run and never a skip
+  (`tests/reader/`).
 - **A UUID in a larger text is read from a slice of it**, and an index counts from the slice's start
   (`a_range_of_a_larger_text_is_read_as_if_it_were_alone`).
 - **The version is answered in the `Ietf` variant alone**, and the Nil and Max UUIDs have none
