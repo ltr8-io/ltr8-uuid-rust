@@ -55,7 +55,7 @@ Changed:
   tell apart two refusals of one reason and index under different forms. Its message names the
   form's length, and a brace where a brace belongs: "no opening brace at byte 0", "no closing brace
   at byte 37" and "the text ends at byte 37, and a UUID has 38" of a braced text. Under the form
-  where none is given every message is 1.0.0's.
+  where none is given every syntax message is 1.0.0's.
 - The library uses `alloc` by default, for its writes. With the default features a program with no
   global allocator no longer links at all, even one that only reads or checks. With
   `default-features = false` every read, check and accessor and the builder link with no allocator,

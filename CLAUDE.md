@@ -237,9 +237,9 @@ Each is easy to break silently; the test that holds it is named.
   `the_refusal_of_an_option_holds_nothing_of_the_uuid_but_what_was_judged`,
   `a_build_refusal_says_why`,
   `a_format_shows_its_lists`).
-- **The messages of the 36 characters are 1.0.0's, word for word**, and a refusal of the syntax
-  holds the form of the format that refused the text, of every read and of a refused write of a
-  text (`a_refusal_of_the_syntax_says_what_and_where_and_nothing_of_the_text`,
+- **The syntax messages of the 36 characters are 1.0.0's, word for word**, and a refusal of the
+  syntax holds the form of the format that refused the text, of every read and of a refused write of
+  a text (`a_refusal_of_the_syntax_says_what_and_where_and_nothing_of_the_text`,
   `a_refusal_of_the_syntax_holds_the_form`).
 - **The suite's reader refuses what the contract says it must fail**: an option it does not know,
   an unknown member of a case, a README whose tables part from the adapter's listing, and a
