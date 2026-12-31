@@ -210,7 +210,7 @@ A read that refuses gives a `UuidParserError`, and so does a write. It is one of
 
 | | What it holds |
 |---|---|
-| `Syntax` | a `reason`, and an `index` in bytes; of a read, and of a write of a text |
+| `Syntax` | a `reason`, an `index` in bytes, and the `form` of the format that refused the text; of a read, and of a write of a text |
 | `Constraint` | the `constraint`, which is the option broken; the UUID's `variant`; and its `version_bits`, the four bits of its version field, 0 to 15, whatever the variant |
 
 | `Reason` | What is wrong | `index` |
@@ -238,14 +238,15 @@ ASCII is never a digit, a hyphen nor a brace. The index counts from the start of
 under every form.
 
 The reason, the index and the constraint are the same in every port, and the message is this port's
-own. A refusal holds no form, so its message is the same under every form: it names the reason and
-the index, and not the form's length. A refusal holds nothing of the text, so it is safe to log: its
-message states the reason and the index, or the option, and no byte of the text. A refusal of an
-option holds the two things of the UUID that the options judged, the variant and the four version
-bits, six of its 128 bits, so that a caller who maps it to an error of its own has what the options
-found; it holds no other bit of the UUID. A caller who shows its text quotes it itself, and one who
-wants the UUID that a format refused reads the text with `UuidFormat::STANDARD`. A minor version may
-add a reason or a constraint; a caller that matches every one keeps a default arm.
+own. A refusal of the syntax holds the form of the format that refused the text, and its message
+names the form's length, and a brace where a brace belongs. A refusal holds nothing of the text, so
+it is safe to log: its message states the reason and the index, or the option, and no byte of the
+text. A refusal of an option holds the two things of the UUID that the options judged, the variant
+and the four version bits, six of its 128 bits, so that a caller who maps it to an error of its own
+has what the options found; it holds no other bit of the UUID. A caller who shows its text quotes it
+itself, and one who wants the UUID that a format refused reads the text with `UuidFormat::STANDARD`.
+A minor version may add a reason or a constraint; a caller that matches every one keeps a default
+arm.
 
 A caller's own error is made at the call, from the library's, with `map_err`, or with `?` and a
 `From` of its own. The caller holds the text it gave, and the format:

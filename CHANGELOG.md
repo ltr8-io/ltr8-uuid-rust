@@ -49,11 +49,13 @@ Changed:
   options judged. Its `Debug` shows them. Its message says "the format's" where it said "the
   parser's".
 - `Reason::Separator` is a byte other than the form's own in a place that holds no digit, a brace's
-  as well as a hyphen's, and `Reason::Length` is of the form's length. A refusal holds no form, so
-  the messages of the two name neither a hyphen alone nor 36 bytes: "no hyphen or brace where the
-  form has one, at byte 13", where 1.0.0 said "no hyphen at byte 13", and "the text is not of the
-  form's length, at byte 35", where it said "the text ends at byte 35, and a UUID has 36" or "the
-  text is longer than 36 bytes". The reason and the index are unchanged.
+  as well as a hyphen's, and `Reason::Length` is of the form's length.
+- `UuidParserError::Syntax` holds the `form` of the format that refused the text, so that a caller
+  who maps the error learns the form from it. Its `Debug` shows it, and its `PartialEq` and `Hash`
+  tell apart two refusals of one reason and index under different forms. Its message names the
+  form's length, and a brace where a brace belongs: "no opening brace at byte 0", "no closing brace
+  at byte 37" and "the text ends at byte 37, and a UUID has 38" of a braced text. Under the form
+  where none is given every message is 1.0.0's.
 - The library uses `alloc` by default, for its writes. With the default features a program with no
   global allocator no longer links at all, even one that only reads or checks. With
   `default-features = false` every read, check and accessor and the builder link with no allocator,

@@ -1,6 +1,7 @@
 use core::error::Error;
 use core::fmt;
 
+use crate::format::Form;
 use crate::inspect::Variant;
 
 /// Why a text is refused as no UUID of the format's form.
@@ -20,9 +21,6 @@ pub enum Reason {
     /// place of [`Form::Braced`], a hyphen at its 10th, 15th, 20th or 25th, or `}` at its 38th.
     /// [`Form::Compact`] has no such place, and never gives it.
     ///
-    /// [`Form::Hyphenated`]: crate::Form::Hyphenated
-    /// [`Form::Braced`]: crate::Form::Braced
-    /// [`Form::Compact`]: crate::Form::Compact
     Separator,
     /// Every character up to the form's last is in place, and there are fewer than the form's
     /// length, 36, 32 or 38, or more. The index is the end of a shorter text, and the form's length
@@ -56,8 +54,8 @@ pub enum Constraint {
 /// cannot make one:
 ///
 /// ```compile_fail,E0639
-/// use ltr8_uuid::{Reason, UuidParserError};
-/// let _ = UuidParserError::Syntax { reason: Reason::Length, index: 0 };
+/// use ltr8_uuid::{Form, Reason, UuidParserError};
+/// let _ = UuidParserError::Syntax { reason: Reason::Length, index: 0, form: Form::Compact };
 /// ```
 ///
 /// ```compile_fail,E0639
@@ -71,13 +69,18 @@ pub enum Constraint {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum UuidParserError {
-    /// The text is no UUID. A write of a text gives it too, and a write of a UUID never does.
+    /// The text is no UUID of the format's form. A write of a text gives it too, and a write of a
+    /// UUID never does.
     #[non_exhaustive]
     Syntax {
         /// What is wrong.
         reason: Reason,
         /// Where, in bytes from the start of the text given. Every byte before it is ASCII.
         index: usize,
+        /// The form of the format that refused the text. The format takes no refusal of a
+        /// caller's, so a caller who maps the error learns from it the form the text was judged
+        /// by, and the message names the form's length and its hyphen or brace.
+        form: Form,
     },
     /// The text is a UUID that the format's options refuse, or a write is of one.
     #[non_exhaustive]
@@ -95,20 +98,30 @@ pub enum UuidParserError {
 impl fmt::Display for UuidParserError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Syntax { reason, index } => match reason {
-                Reason::Digit => write!(f, "no hexadecimal digit at byte {index}"),
-                Reason::Separator => {
-                    write!(
-                        f,
-                        "no hyphen or brace where the form has one, at byte {index}"
-                    )
+            Self::Syntax {
+                reason,
+                index,
+                form,
+            } => {
+                let length = form.length();
+                match reason {
+                    Reason::Digit => write!(f, "no hexadecimal digit at byte {index}"),
+                    // The braces stand at the first and the last place of the braced text alone.
+                    Reason::Separator if *form == Form::Braced && *index == 0 => {
+                        f.write_str("no opening brace at byte 0")
+                    }
+                    Reason::Separator if *form == Form::Braced && *index == length - 1 => {
+                        write!(f, "no closing brace at byte {index}")
+                    }
+                    Reason::Separator => write!(f, "no hyphen at byte {index}"),
+                    Reason::Length if *index < length => {
+                        write!(f, "the text ends at byte {index}, and a UUID has {length}")
+                    }
+                    Reason::Length => {
+                        write!(f, "the text is longer than {length} bytes, at byte {index}")
+                    }
                 }
-                // The error holds no form, so the message cannot say which length is the form's,
-                // nor whether the text is short or long.
-                Reason::Length => {
-                    write!(f, "the text is not of the form's length, at byte {index}")
-                }
-            },
+            }
             Self::Constraint { constraint, .. } => f.write_str(match constraint {
                 Constraint::Variants => "the variant is not one of the format's variants",
                 Constraint::Versions => "the version is not one of the format's versions",

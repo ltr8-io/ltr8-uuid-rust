@@ -67,6 +67,17 @@ pub enum Form {
     Braced,
 }
 
+impl Form {
+    /// The length of the form's text, in bytes.
+    pub(crate) const fn length(self) -> usize {
+        match self {
+            Self::Hyphenated => 36,
+            Self::Compact => 32,
+            Self::Braced => 38,
+        }
+    }
+}
+
 /// Reads the text of a UUID in one [`Form`], and writes a UUID in it, under one set of options:
 /// one immutable value for both directions.
 ///
@@ -143,14 +154,18 @@ pub struct UuidFormatBuilder {
 /// Why a text is refused, before the error is made: a quiet read and a check make none.
 #[derive(Clone, Copy)]
 enum Fault {
-    Syntax(Reason, usize),
+    Syntax(Reason, usize, Form),
     Constraint(Constraint, Uuid),
 }
 
 impl Fault {
     const fn error(self) -> UuidParserError {
         match self {
-            Self::Syntax(reason, index) => UuidParserError::Syntax { reason, index },
+            Self::Syntax(reason, index, form) => UuidParserError::Syntax {
+                reason,
+                index,
+                form,
+            },
             Self::Constraint(constraint, uuid) => constraint_error(constraint, uuid),
         }
     }
@@ -336,12 +351,12 @@ impl UuidFormat {
         if let Some(constraint) = self.refuses(uuid) {
             return Err(constraint_error(constraint, uuid));
         }
-        // A buffer of each form's own length, so that the 36 characters are written as they would
-        // be by a write of them alone.
-        match self.form {
-            Form::Hyphenated => sink.append(uuid.hyphenated().encode_lower(&mut [0u8; 36])),
-            Form::Compact => sink.append(uuid.simple().encode_lower(&mut [0u8; 32])),
-            Form::Braced => sink.append(uuid.braced().encode_lower(&mut [0u8; 38])),
+        // The 36 characters are written inline, as they would be by a write of them alone, and the
+        // other forms out of line, so that the write of the 36 carries no more code than its own.
+        if let Form::Hyphenated = self.form {
+            sink.append(uuid.hyphenated().encode_lower(&mut [0u8; 36]));
+        } else {
+            append_other(sink, uuid, self.form);
         }
         Ok(())
     }
@@ -404,7 +419,8 @@ impl UuidFormat {
 
     /// Judges the text and then the UUID by the options.
     fn judge(&self, text: &[u8]) -> Result<Uuid, Fault> {
-        let uuid = read(text, self.form).map_err(|(reason, index)| Fault::Syntax(reason, index))?;
+        let uuid = read(text, self.form)
+            .map_err(|(reason, index)| Fault::Syntax(reason, index, self.form))?;
         match self.refuses(uuid) {
             Some(constraint) => Err(Fault::Constraint(constraint, uuid)),
             None => Ok(uuid),
@@ -423,6 +439,17 @@ impl UuidFormat {
             Some(found) if (listed >> found) & 1 == 1 => None,
             _ => Some(Constraint::Versions),
         }
+    }
+}
+
+/// Appends the text of a form other than [`Form::Hyphenated`].
+#[cfg(feature = "alloc")]
+#[inline(never)]
+fn append_other<S: Sink>(sink: &mut S, uuid: Uuid, form: Form) {
+    match form {
+        Form::Compact => sink.append(uuid.simple().encode_lower(&mut [0u8; 32])),
+        Form::Braced => sink.append(uuid.braced().encode_lower(&mut [0u8; 38])),
+        Form::Hyphenated => sink.append(uuid.hyphenated().encode_lower(&mut [0u8; 36])),
     }
 }
 

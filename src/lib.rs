@@ -4,8 +4,8 @@
 //! - [`Uuid`] is the `uuid` crate's, and the library defines no type beside it.
 //! - [`UuidFormat`] reads one [`Form`] of the text and writes it, under options that admit some
 //!   variants and versions alone: [`UuidFormat::STANDARD`] reads RFC 9562's 36 characters of every
-//!   UUID, [`UuidFormat::COMPACT`] the 32 digits and [`UuidFormat::BRACED`] the 36 characters inside
-//!   braces, and [`UuidFormat::builder`] makes another.
+//!   UUID, [`UuidFormat::COMPACT`] the 32 digits and [`UuidFormat::BRACED`] the 36 characters
+//!   inside braces, and [`UuidFormat::builder`] makes another.
 //! - [`variant`], [`version`], [`timestamp_field`], [`unix_millis`] and [`unix_nanos`] say what a
 //!   UUID's bits mean.
 //! - [`UuidParserError`] says why a text is refused, and where, or why a write is.

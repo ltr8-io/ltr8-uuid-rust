@@ -459,3 +459,49 @@ fn the_reads_and_writes_of_each_form_agree() {
         "{read_ok} read, {refused} refused"
     );
 }
+
+/// A refusal of the syntax holds the form of the format that refused the text: of a read of a str,
+/// of octets and of a slice of a larger text, of a borrowed read, and of a refused write of a text,
+/// which leaves the sink as it was. Two refusals of one reason and index under two forms are
+/// unequal, and hash apart.
+#[test]
+fn a_refusal_of_the_syntax_holds_the_form() {
+    let text = "f81d4fae-xyz";
+    let larger = format!("0123{text}");
+    for form in FORMS {
+        let format = UuidFormat::builder().form(form).build().unwrap();
+        let mut text_sink = String::from("held");
+        let mut octet_sink = Vec::from(*b"held");
+        let answers = [
+            format.read(text).map(|_| ()),
+            format.read(text.as_bytes()).map(|_| ()),
+            format.read(&larger[4..]).map(|_| ()),
+            format.read(&larger.as_bytes()[4..]).map(|_| ()),
+            format.read_str(text).map(|_| ()),
+            format.read_value(text, |_, _| ()),
+            format.write_str(&mut text_sink, text),
+            format.write_str(&mut octet_sink, &larger[4..]),
+        ];
+        for answer in answers {
+            match answer {
+                Err(UuidParserError::Syntax { form: found, .. }) => assert_eq!(found, form),
+                other => panic!("{form:?}: {other:?}"),
+            }
+        }
+        assert_eq!(
+            (text_sink.as_str(), octet_sink.as_slice()),
+            ("held", &b"held"[..])
+        );
+    }
+    let empty: Vec<UuidParserError> = FORMS
+        .iter()
+        .map(|&form| {
+            let format = UuidFormat::builder().form(form).build().unwrap();
+            format.read("").unwrap_err()
+        })
+        .collect();
+    assert_ne!(empty[0], empty[1]);
+    assert_ne!(empty[1], empty[2]);
+    let hashed: std::collections::HashSet<UuidParserError> = empty.into_iter().collect();
+    assert_eq!(hashed.len(), 3);
+}
