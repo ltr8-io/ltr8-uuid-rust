@@ -3,9 +3,10 @@
 A Rust library that reads and writes the text of a UUID strictly and answers what its bits mean. It
 makes no UUID.
 
-`src/read.rs` reads the text, `src/inspect.rs` answers the variant, the version and the time, and
-`src/format.rs` holds the format, its options, its reads and its writes. `src/sink.rs` holds the
-sealed trait of what a write appends to, `src/error.rs` the refusals, and `src/lib.rs` the exports.
+`src/read.rs` reads the text of each form, `src/inspect.rs` answers the variant, the version and the
+time, and `src/format.rs` holds the form, the format, its options, its reads and its writes.
+`src/sink.rs` holds the sealed trait of what a write appends to, `src/error.rs` the refusals, and
+`src/lib.rs` the exports.
 
 `README.md` is the account a consumer reads.
 
@@ -155,8 +156,10 @@ major version is the project's, released in every port together under the rules 
 
 Each is easy to break silently; the test that holds it is named.
 
-- **Every case of the hub's suite runs and passes, but the two of `lone_surrogates`**, which the
-  port declares it lacks: no `&str` of Rust's holds one (`the_suite_passes`). The cases judged,
+- **Every case of the hub's suite runs and passes, but the eight of `lone_surrogates`**, which the
+  port declares it lacks: no `&str` of Rust's holds one (`the_suite_passes`). The suite's three
+  formats, `uuid`, `uuid-compact` and `uuid-braced`, are the one format type made with the forms
+  `Hyphenated`, `Compact` and `Braced`, each with the case's options. The cases judged,
   those each declaration skips, what the adapter leaves out by cause, and each question asked are
   held exactly to `tests/hub/counts.rs`, so a change of the pin changes them. The three cases that
   list a version below 0 or of 2^53 - 1 are held by no format, since a `u8` cannot hold one, and
@@ -174,14 +177,26 @@ Each is easy to break silently; the test that holds it is named.
 - **The values of the suite are in the order of their octets**, by the crate's `Ord` and by their
   lower-case text (`the_values_of_the_suite_are_in_the_order_of_their_octets`).
 - **The characters are judged before the length**: a text is refused at the first byte out of
-  place, and for its length only where every byte up to the 36th is in place, at its end or at 36
-  (`the_length_is_refused_only_where_every_byte_is_in_place`, and the suite).
-- **One text form is read**, with no braces, no `urn:uuid:` and no form without hyphens, though the
-  crate's own read takes them (`the_crates_own_read_takes_what_this_one_refuses`). The library never
-  calls the crate's `parse_str`.
-- **A read costs the same whatever the length of the text**: the format gives `read` the first 37
-  bytes at most, and `read` asserts that it has no more, so that a test builds with the assertion on
-  (`a_text_of_any_size_is_judged_by_its_first_37_bytes`).
+  place, and for its length only where every byte up to the form's last is in place, at its end or
+  at the form's length (`the_length_is_refused_only_where_every_byte_is_in_place`,
+  `a_brace_out_of_place_is_a_separator_and_a_missing_one_the_length`, and the suite).
+- **A format reads its own form alone**: no form reads another's text, a URN or the 36 characters
+  in parentheses, though the crate's own read takes braces, `urn:uuid:` and the 32 digits
+  (`each_form_reads_its_own_text_alone`, `the_crates_own_read_takes_what_this_one_refuses`). The
+  library never calls the crate's `parse_str`, nor `from_str_radix`.
+- **The format of no option is the hyphenated one**, by `STANDARD`, `default()`, a builder given
+  nothing and one given `Form::Hyphenated`, and the accessor answers the form in force
+  (`the_format_of_no_option_is_the_hyphenated_one`, `the_accessor_answers_the_form_in_force`).
+- **Each place of each form is judged where it stands**, a digit's for `Digit` and a hyphen's or a
+  brace's for `Separator`, at its index into the text given, in a read, a ranged read and a write of
+  a text (`each_place_of_each_form_is_judged_where_it_stands`,
+  `a_range_of_a_larger_text_is_read_as_if_it_were_alone_in_every_form`), and as a second reading
+  of each form's layout reads it
+  (`random_texts_of_each_form_are_read_as_a_second_reading_reads_them`).
+- **A read costs the same whatever the length of the text**: `read` gives the reading of a form its
+  length and one byte more at most, 37, 33 or 39 bytes, and the reading asserts that it has no
+  more, so that a test builds with the assertion on
+  (`a_text_of_any_size_is_judged_by_its_form_s_length_and_one_byte`).
 - **The reads of a format agree, and the checks answer exactly where the read or write succeeds**,
   over generated texts and UUIDs under generated options
   (`the_checks_and_the_reads_agree_with_the_read_and_the_write`).
@@ -192,7 +207,12 @@ Each is easy to break silently; the test that holds it is named.
   Max UUIDs among them, is judged so and panics nowhere
   (`what_a_caller_hands_a_write_is_judged_as_the_read_of_its_text`).
 - **A write's spelling is the crate's `Display`**, the octets' digits in lower case, read back as
-  the same UUID (`a_write_spells_the_octets_in_lower_case`).
+  the same UUID (`a_write_spells_the_octets_in_lower_case`); each form's is the layout of the form
+  over the same digits in lower case (`each_write_gives_its_form_in_lower_case`), and the value and
+  its `Display` are the same whichever form it was read from
+  (`the_value_s_own_text_is_the_crate_s_under_every_form`).
+- **The reads and writes of each form agree**, over generated texts of each form and of the others
+  under options (`the_reads_and_writes_of_each_form_agree`).
 - **A write appends, and a refused write leaves the sink as it was given**
   (`a_write_appends_and_a_refused_one_leaves_the_sink_as_it_was`); a write of a text is the read of
   it, its case kept (`a_write_of_a_text_is_the_read_of_it`).
@@ -212,10 +232,15 @@ Each is easy to break silently; the test that holds it is named.
 - **A refusal says what it says, and holds nothing of the text**: each message and each `Debug` is
   compared whole, and a format and a builder show their lists and not the bits that hold them
   (`a_refusal_of_the_syntax_says_what_and_where_and_nothing_of_the_text`,
+  `a_refusal_of_another_form_says_what_and_where_and_nothing_of_the_text`,
   `a_refusal_of_an_option_names_the_option_and_holds_nothing_of_the_uuid`,
   `the_refusal_of_an_option_holds_nothing_of_the_uuid_but_what_was_judged`,
   `a_build_refusal_says_why`,
   `a_format_shows_its_lists`).
+- **The syntax messages of the 36 characters are 1.0.0's, word for word**, and a refusal of the
+  syntax holds the form of the format that refused the text, of every read and of a refused write of
+  a text (`a_refusal_of_the_syntax_says_what_and_where_and_nothing_of_the_text`,
+  `a_refusal_of_the_syntax_holds_the_form`).
 - **The suite's reader refuses what the contract says it must fail**: an option it does not know,
   an unknown member of a case, a README whose tables part from the adapter's listing, and a
   checkout at another commit than the pin, each a fault of the run and never a skip
@@ -248,16 +273,17 @@ Each is easy to break silently; the test that holds it is named.
   its accessors is equal to the first (`a_format_built_again_from_its_accessors_is_equal`).
 - **Every read agrees with a second reading** of random texts, written from the layout of the text
   and from the 128 bits as one number, and no text panics (`tests/second_reading.rs`).
-- **`UuidParserError`, `Reason` and `Constraint` are `#[non_exhaustive]`**, so that a new reason
-  breaks no caller, and so are the two variants of `UuidParserError`, which a `compile_fail` doctest
-  on the type holds: a program cannot make one. `BuildError` is no enum, and its private field does
-  the same work, held by a `compile_fail` doctest on it. `Variant` is the four there are, and is not
-  (`the_errors_and_their_enums_may_gain_a_member`, `the_variants_are_the_four_there_are`).
+- **`UuidParserError`, `Reason`, `Constraint` and `Form` are `#[non_exhaustive]`**, so that a new
+  reason breaks no caller, and so are the two variants of `UuidParserError`, which a `compile_fail`
+  doctest on the type holds: a program cannot make one. `BuildError` is no enum, and its private
+  field does the same work, held by a `compile_fail` doctest on it. `Variant` is the four there are,
+  and is not (`the_errors_and_their_enums_may_gain_a_member`,
+  `the_variants_are_the_four_there_are`).
 - **Every public type is `Send`, `Sync`, `UnwindSafe`, `RefUnwindSafe`, `Copy` and `Debug`**, which
   `tests/surface.rs` asserts where it is compiled, and a refusal has no `source`
   (`a_refusal_is_one_error_with_no_source`).
-- **`UuidFormat::STANDARD`, the builder and its setters work in a constant**, so that a format with
-  options is a `static` (`a_format_and_a_builder_can_be_constants`,
+- **`UuidFormat::STANDARD`, `COMPACT`, `BRACED`, the builder and its setters work in a constant**,
+  so that a format with options is a `static` (`a_format_and_a_builder_can_be_constants`,
   `a_format_with_options_can_be_a_static`).
 - **A list given twice to a setter replaces the first**, for each setter
   (`a_list_given_twice_replaces_the_first`).

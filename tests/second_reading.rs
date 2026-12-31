@@ -5,27 +5,38 @@
 mod random;
 
 use ltr8_uuid::{
-    Constraint, Reason, Uuid, UuidFormat, UuidParserError, Variant, timestamp_field, unix_millis,
-    unix_nanos, variant, version,
+    Constraint, Form, Reason, Uuid, UuidFormat, UuidParserError, Variant, timestamp_field,
+    unix_millis, unix_nanos, variant, version,
 };
 use random::Random;
 
 /// The layout of the text, an `x` for a digit.
 const LAYOUT: &[u8; 36] = b"xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx";
 
+/// The layouts of the other forms.
+const COMPACT: &[u8; 32] = b"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
+const BRACED: &[u8; 38] = b"{xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx}";
+
 /// The second reading of a text: each byte against the layout, and the digits as one number.
 fn reference(text: &[u8]) -> Result<u128, (Reason, usize)> {
-    for (place, (&wanted, &byte)) in LAYOUT.iter().zip(text).enumerate() {
+    reference_of(LAYOUT, text)
+}
+
+/// The second reading of a text of any layout, whose places other than a digit's each take their
+/// one byte.
+fn reference_of(layout: &[u8], text: &[u8]) -> Result<u128, (Reason, usize)> {
+    for (place, (&wanted, &byte)) in layout.iter().zip(text).enumerate() {
         match wanted {
-            b'-' if byte != b'-' => return Err((Reason::Separator, place)),
             b'x' if !byte.is_ascii_hexdigit() => return Err((Reason::Digit, place)),
+            b'x' => {}
+            other if byte != other => return Err((Reason::Separator, place)),
             _ => {}
         }
     }
-    if text.len() != LAYOUT.len() {
-        return Err((Reason::Length, text.len().min(LAYOUT.len())));
+    if text.len() != layout.len() {
+        return Err((Reason::Length, text.len().min(layout.len())));
     }
-    let digits = text.iter().filter(|&&byte| byte != b'-');
+    let digits = text.iter().filter(|byte| byte.is_ascii_hexdigit());
     Ok(digits.fold(0u128, |all, &byte| {
         (all << 4) | u128::from((byte as char).to_digit(16).expect("a digit"))
     }))
@@ -124,7 +135,12 @@ fn fresh(random: &mut Random) -> String {
 }
 
 fn mutated(random: &mut Random) -> Vec<u8> {
-    let mut text: Vec<char> = fresh(random).chars().collect();
+    let text = fresh(random);
+    mutate(random, &text)
+}
+
+fn mutate(random: &mut Random, text: &str) -> Vec<u8> {
+    let mut text: Vec<char> = text.chars().collect();
     for _ in 0..random.below(4) {
         let at = random.below(text.len() + 1);
         let other = random.one_of(POOL).chars().next().expect("a character");
@@ -189,6 +205,57 @@ fn random_texts_are_read_as_a_second_reading_reads_them() {
     // Both kinds of text are met, and many.
     assert!(
         accepted > 50_000 && refused > 50_000,
+        "{accepted} accepted, {refused} refused"
+    );
+}
+
+/// Random texts of each form, and of the others, are read by the format of the form as a second
+/// reading of its layout reads them.
+#[test]
+fn random_texts_of_each_form_are_read_as_a_second_reading_reads_them() {
+    let mut random = Random(0x5eed_0005);
+    let forms: [(Form, &[u8]); 3] = [
+        (Form::Hyphenated, LAYOUT),
+        (Form::Compact, COMPACT),
+        (Form::Braced, BRACED),
+    ];
+    let (mut accepted, mut refused) = (0, 0);
+    for _ in 0..300_000 {
+        let (form, layout) = forms[random.below(3)];
+        let format = UuidFormat::builder().form(form).build().unwrap();
+        let hyphenated = fresh(&mut random);
+        let start = match random.below(4) {
+            0 => hyphenated.replace('-', ""),
+            1 => format!("{{{hyphenated}}}"),
+            2 => hyphenated,
+            _ => {
+                let digits = hyphenated.replace('-', "");
+                let mut digits = digits.chars();
+                layout
+                    .iter()
+                    .map(|&place| match place {
+                        b'x' => digits.next().expect("a digit"),
+                        other => char::from(other),
+                    })
+                    .collect()
+            }
+        };
+        let text = mutate(&mut random, &start);
+        match (reference_of(layout, &text), format.read(&text)) {
+            (Ok(bits), Ok(id)) => {
+                accepted += 1;
+                assert_eq!(id.as_u128(), bits, "{form:?} {text:?}");
+            }
+            (Err(wanted), Err(UuidParserError::Syntax { reason, index, .. })) => {
+                refused += 1;
+                assert_eq!((reason, index), wanted, "{form:?} {text:?}");
+                assert!(text[..index].is_ascii(), "{text:?}");
+            }
+            (second, first) => panic!("{form:?} {text:?}: {second:?} against {first:?}"),
+        }
+    }
+    assert!(
+        accepted > 30_000 && refused > 100_000,
         "{accepted} accepted, {refused} refused"
     );
 }

@@ -1,14 +1,14 @@
-//! What ltr8-uuid states to the shared reader of case format version 3: its one format, how it is
-//! made from a case's options, every entry point of it, its values both ways, its refusals, and
-//! the figures of a run of the hub's suite. This is the one file of the suite's reader that names
-//! the library.
+//! What ltr8-uuid states to the shared reader of case format version 3: its three formats, each the
+//! one format type of a form, how each is made from a case's options, every entry point of it, its
+//! values both ways, its refusals, and the figures of a run of the hub's suite. This is the one
+//! file of the suite's reader that names the library.
 
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
 use ltr8_uuid::{
-    BuildError, Constraint, Reason, Uuid, UuidFormat, UuidParserError, Variant, timestamp_field,
-    unix_millis, unix_nanos, variant, version,
+    BuildError, Constraint, Form, Reason, Uuid, UuidFormat, UuidParserError, Variant,
+    timestamp_field, unix_millis, unix_nanos, variant, version,
 };
 use serde_json::json;
 
@@ -24,8 +24,10 @@ use crate::reader::json::Json;
 use crate::reader::judge::{Asks, Format};
 use crate::reader::suite::Case;
 
-// The format's `STANDARD` is a `const` item, which this compiles only where it is.
+// Each format's constant is a `const` item, which these compile only where it is.
 const _: UuidFormat = UuidFormat::STANDARD;
+const _: UuidFormat = UuidFormat::COMPACT;
+const _: UuidFormat = UuidFormat::BRACED;
 
 /// The adapter of the port.
 pub fn adapter() -> Adapter {
@@ -38,7 +40,28 @@ pub fn adapter() -> Adapter {
             script: "scripts/fetch-references.sh",
             name: "HUB_PIN",
         },
-        formats: vec![uuid()],
+        formats: vec![
+            uuid(
+                "uuid",
+                make_hyphenated,
+                ("STANDARD", UuidFormat::STANDARD),
+                SEPARATED,
+            ),
+            // Every place of the 32 digits holds a digit, so no text of them is refused for a
+            // separator.
+            uuid(
+                "uuid-compact",
+                make_compact,
+                ("COMPACT", UuidFormat::COMPACT),
+                &["DIGIT", "LENGTH"],
+            ),
+            uuid(
+                "uuid-braced",
+                make_braced,
+                ("BRACED", UuidFormat::BRACED),
+                SEPARATED,
+            ),
+        ],
         declared: vec![(
             "lone_surrogates",
             "a Rust string is UTF-8, which holds no lone surrogate",
@@ -46,8 +69,15 @@ pub fn adapter() -> Adapter {
         own: vec![],
         sections: vec![
             (
-                "The format",
-                Section::Asked(&[("uuid: read(octets)", 3435), ("uuid: read back", 688)]),
+                "The formats",
+                Section::Asked(&[
+                    ("uuid: read(octets)", 3435),
+                    ("uuid: read back", 688),
+                    ("uuid-compact: read(octets)", 2459),
+                    ("uuid-compact: read back", 413),
+                    ("uuid-braced: read(octets)", 2695),
+                    ("uuid-braced: read back", 413),
+                ]),
             ),
             (
                 "The reasons",
@@ -71,6 +101,14 @@ pub fn adapter() -> Adapter {
                     ("uuid: rebuilt from its accessors", 2030),
                     ("uuid: write(String)", 1557),
                     ("uuid: write(String) again", 70),
+                    ("uuid-compact: make", 1542),
+                    ("uuid-compact: rebuilt from its accessors", 1542),
+                    ("uuid-compact: write(String)", 1007),
+                    ("uuid-compact: write(String) again", 70),
+                    ("uuid-braced: make", 1660),
+                    ("uuid-braced: rebuilt from its accessors", 1660),
+                    ("uuid-braced: write(String)", 1007),
+                    ("uuid-braced: write(String) again", 70),
                 ]),
             ),
             (
@@ -186,8 +224,10 @@ fn value_figures(case: &Case) -> BTreeMap<String, Json> {
     {
         return out;
     }
+    // A text refused for an option is of its form, so its digits are its 32 hexadecimal digits,
+    // whichever the form.
     let digits: Vec<u8> = match (case.input_str(), &case.value) {
-        (Some(text), _) => text.bytes().filter(|b| *b != b'-').collect(),
+        (Some(text), _) => text.bytes().filter(u8::is_ascii_hexdigit).collect(),
         (None, Some(value)) => value["octets"]
             .as_str()
             .expect("a value's octets")
@@ -236,10 +276,10 @@ fn object_shape(value: &Json) -> bool {
     value.is_object()
 }
 
-/// The format of a case's options, its refusal of them, or none where a version listed is outside
-/// the `u8` a version is.
-fn make(options: Option<&Options>) -> Made<UuidFormat> {
-    let mut b = UuidFormat::builder();
+/// The format of a form made from a case's options, its refusal of them, or none where a version
+/// listed is outside the `u8` a version is.
+fn make(form: Form, options: Option<&Options>) -> Made<UuidFormat> {
+    let mut b = UuidFormat::builder().form(form);
     for (name, value) in options.into_iter().flatten() {
         let list = value
             .as_array()
@@ -277,6 +317,18 @@ fn make(options: Option<&Options>) -> Made<UuidFormat> {
         }
     }
     made(b.build())
+}
+
+fn make_hyphenated(options: Option<&Options>) -> Made<UuidFormat> {
+    make(Form::Hyphenated, options)
+}
+
+fn make_compact(options: Option<&Options>) -> Made<UuidFormat> {
+    make(Form::Compact, options)
+}
+
+fn make_braced(options: Option<&Options>) -> Made<UuidFormat> {
+    make(Form::Braced, options)
 }
 
 fn made(built: Result<UuidFormat, BuildError>) -> Made<UuidFormat> {
@@ -339,10 +391,20 @@ fn halves(most: u64, least: u64) -> Json {
     uuid_fields(&Uuid::from_u64_pair(most, least))
 }
 
-fn uuid() -> Box<dyn Asks> {
+/// The reasons of a form with a place that holds no digit.
+const SEPARATED: &[&str] = &["DIGIT", "SEPARATOR", "LENGTH"];
+
+/// A format of the suite: the format type made with the form, its constant, the reasons its cases
+/// state, and the value's own text, which is of the 36 characters and so asked of `uuid` alone.
+fn uuid(
+    name: &'static str,
+    make: fn(Option<&Options>) -> Made<UuidFormat>,
+    standard: (&'static str, UuidFormat),
+    reasons: &[&'static str],
+) -> Box<dyn Asks> {
     let l = Listing {
         options: vec![("variants", list_shape), ("versions", list_shape)],
-        reasons: vec![("DIGIT", true), ("SEPARATOR", true), ("LENGTH", true)],
+        reasons: reasons.iter().map(|r| (*r, true)).collect(),
         constraints: vec!["variants", "versions"],
         value: Some(object_shape),
         writes: true,
@@ -350,11 +412,11 @@ fn uuid() -> Box<dyn Asks> {
         reads_text: true,
         ..Listing::default()
     };
-    let mut f = Format::new("uuid", l, make, uuid_of, uuid_fields);
+    let mut f = Format::new(name, l, make, uuid_of, uuid_fields);
     f.options_refusal = "BuildError";
-    f.standard = Some(("STANDARD", UuidFormat::STANDARD));
+    f.standard = Some(standard);
     f.rebuilt = Some(|f| {
-        let mut b = UuidFormat::builder();
+        let mut b = UuidFormat::builder().form(f.form());
         if let Some(v) = f.variants() {
             b = b.variants(v);
         }
@@ -403,13 +465,16 @@ fn uuid() -> Box<dyn Asks> {
         asks!(parts parts => |f, p, s| f.write_parts(s, p.0, p.1));
     f.writes
         .push(asks!(check write, parts parts => |f, p| f.is_writable_parts(p.0, p.1)));
-    f.writes.push(asks!(shown => |v| v.to_string()));
+    if standard.1.form() == Form::Hyphenated {
+        f.writes.push(asks!(shown => |v| v.to_string()));
+    }
     let text: WriteText<UuidFormat> = asks!(text | f, t, s | f.write_str(s, t));
     f.write_text = Some(asks!(check text, text => |f, t| f.is_writable_str(t)));
     f.refusals = refusals();
     f.value_figures = Some(value_figures);
     f.unasked = vec![
         ("builder", MADE_BY),
+        ("form", MADE_BY),
         ("variants", MADE_BY),
         ("versions", MADE_BY),
     ];
@@ -420,6 +485,7 @@ fn uuid() -> Box<dyn Asks> {
         "Reason",
         "Constraint",
         "Variant",
+        "Form",
     ];
     Box::new(f)
 }

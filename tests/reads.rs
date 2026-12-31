@@ -1,7 +1,7 @@
 //! What the suite cannot hold of a read: a range of a larger text, a text of any size, and a text
 //! that is not UTF-8.
 
-use ltr8_uuid::{Reason, Uuid, UuidFormat, UuidParserError};
+use ltr8_uuid::{Form, Reason, Uuid, UuidFormat, UuidParserError};
 
 const TEXT: &str = "f81d4fae-7dec-11d0-a765-00a0c91e6bf6";
 
@@ -64,33 +64,44 @@ fn a_range_of_a_larger_text_is_read_as_if_it_were_alone() {
     assert_eq!(parse(&larger), syntax(Reason::Separator, 8));
 }
 
-/// A text of any size is judged by its first 37 bytes at most, so the cost of a read is not the
-/// size of the text. The read is given no more than 37 bytes, and asserts so in a build with
-/// assertions, which a test is: a read that was given the whole text would fail here.
+/// A text of any size is judged by its form's length and one byte more at most, 37 bytes of the
+/// 36 characters, 33 of the 32 digits and 39 of the braced text, so the cost of a read is not the
+/// size of the text. The read is given no more, and asserts so in a build with assertions, which a
+/// test is: a read that was given the whole text would fail here.
 #[test]
-fn a_text_of_any_size_is_judged_by_its_first_37_bytes() {
-    let format = UuidFormat::STANDARD;
-    for size in [37, 38, 4096, 1 << 20, 64 << 20] {
-        let mut text = vec![b'0'; size];
-        text[..TEXT.len()].copy_from_slice(TEXT.as_bytes());
-        assert_eq!(
-            parse_with(&format, &text),
-            syntax(Reason::Length, 36),
-            "{size}"
-        );
-        // A fault past the 37th byte is not looked for, and one before it is found.
-        text[40.min(size - 1)] = b'z';
-        assert_eq!(
-            parse_with(&format, &text),
-            syntax(Reason::Length, 36),
-            "{size}"
-        );
-        text[3] = b'z';
-        assert_eq!(
-            parse_with(&format, &text),
-            syntax(Reason::Digit, 3),
-            "{size}"
-        );
+fn a_text_of_any_size_is_judged_by_its_form_s_length_and_one_byte() {
+    let braced = format!("{{{TEXT}}}");
+    let forms = [
+        (Form::Hyphenated, TEXT.to_string()),
+        (Form::Compact, TEXT.replace('-', "")),
+        (Form::Braced, braced),
+    ];
+    for (form, own) in forms {
+        let format = UuidFormat::builder().form(form).build().unwrap();
+        let n = own.len();
+        for size in [n + 1, n + 2, 4096, 1 << 20, 64 << 20] {
+            let mut text = vec![b'0'; size];
+            text[..n].copy_from_slice(own.as_bytes());
+            assert_eq!(
+                parse_with(&format, &text),
+                syntax(Reason::Length, n),
+                "{form:?} {size}"
+            );
+            // A fault past the form's length and one byte is not looked for, and one before it is
+            // found.
+            text[(n + 4).min(size - 1)] = b'z';
+            assert_eq!(
+                parse_with(&format, &text),
+                syntax(Reason::Length, n),
+                "{form:?} {size}"
+            );
+            text[3] = b'z';
+            assert_eq!(
+                parse_with(&format, &text),
+                syntax(Reason::Digit, 3),
+                "{form:?} {size}"
+            );
+        }
     }
 }
 

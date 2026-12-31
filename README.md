@@ -50,32 +50,83 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 A UUID is the [`uuid`](https://crates.io/crates/uuid) crate's `Uuid`, which holds any 128 bits and
 is exported as `ltr8_uuid::Uuid`. The library defines no type for one. It reads the text itself,
-since the crate's own reads take forms that RFC 9562 does not: braces, `urn:uuid:`, and the digits
-with no hyphens. Those reads are `Uuid::parse_str`, `str::parse::<Uuid>()`, `Uuid::try_from` of a
-`&str`, and `Deserialize` with the crate's `serde` feature, which this library does not enable.
-Each was run, and each takes all three. A program that wants RFC 9562's form alone reads with a
-`UuidFormat` and not with those.
+since the crate's own reads take every form at once, and one that RFC 9562 does not: braces,
+`urn:uuid:`, and the digits with no hyphens. Those reads are `Uuid::parse_str`,
+`str::parse::<Uuid>()`, `Uuid::try_from` of a `&str`, and `Deserialize` with the crate's `serde`
+feature, which this library does not enable. Each was run, and each takes all three. A program that
+wants one form alone reads with a `UuidFormat` of that form and not with those.
 
 What the crate answers rightly it keeps: the text is its `Display`, in lower case, which is what a
-format writes; the octets are `as_bytes`, and a UUID from octets is `Uuid::from_bytes` or
-`Uuid::from_slice`, which refuses any number but 16. Equality, the hash and the order are the
-crate's, and the order is that of the 16 octets as unsigned numbers, the first the most significant,
-which is the order of the lower-case text.
+format of the 36 characters writes, whatever form the UUID was read from; the octets are `as_bytes`,
+and a UUID from octets is `Uuid::from_bytes` or `Uuid::from_slice`, which refuses any number but 16.
+Equality, the hash and the order are the crate's, and the order is that of the 16 octets as unsigned
+numbers, the first the most significant, which is the order of the lower-case text.
+
+## The forms
+
+A format reads and writes one form of the text, which its option `form` picks. Each is a `Form`:
+
+| `Form` | The text | Length | Example |
+|---|---|---:|---|
+| `Hyphenated` | RFC 9562's: groups of 8, 4, 4, 4 and 12 hexadecimal digits, separated by hyphens. The form where none is given | 36 | `f81d4fae-7dec-11d0-a765-00a0c91e6bf6` |
+| `Compact` | the same 32 digits with no hyphen | 32 | `f81d4fae7dec11d0a76500a0c91e6bf6` |
+| `Braced` | the 36 characters inside `{` and `}`, the curly braced GUID string of Microsoft's [MS-DTYP](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-dtyp/222af2d3-5c00-4899-bc87-ed4c6515e80d) section 2.3.4.3 | 38 | `{f81d4fae-7dec-11d0-a765-00a0c91e6bf6}` |
+
+```rust
+use ltr8_uuid::{Form, UuidFormat, Variant};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // The three texts of one UUID, each read by the format of its form, in either case.
+    let id = UuidFormat::STANDARD.read("f81d4fae-7dec-11d0-a765-00a0c91e6bf6")?;
+    assert_eq!(UuidFormat::COMPACT.read("F81D4FAE7DEC11D0A76500A0C91E6BF6")?, id);
+    assert_eq!(UuidFormat::BRACED.read("{f81d4fae-7dec-11d0-a765-00a0c91e6bf6}")?, id);
+
+    // Each writes its own form, in lower case.
+    let mut text = String::new();
+    UuidFormat::COMPACT.write(&mut text, id)?;
+    assert_eq!(text, "f81d4fae7dec11d0a76500a0c91e6bf6");
+    text.clear();
+    UuidFormat::BRACED.write(&mut text, id)?;
+    assert_eq!(text, "{f81d4fae-7dec-11d0-a765-00a0c91e6bf6}");
+
+    // A form is an option beside the others, and the format answers it.
+    let braced = UuidFormat::builder().form(Form::Braced).variants(&[Variant::Ietf]).build()?;
+    assert_eq!(braced.form(), Form::Braced);
+
+    // A format reads its own form alone, and none reads a URN.
+    assert!(!UuidFormat::BRACED.is_valid("f81d4fae-7dec-11d0-a765-00a0c91e6bf6"));
+    assert!(!UuidFormat::COMPACT.is_valid("f81d4fae-7dec-11d0-a765-00a0c91e6bf6"));
+    assert!(!UuidFormat::STANDARD.is_valid("f81d4fae7dec11d0a76500a0c91e6bf6"));
+    assert!(!UuidFormat::STANDARD.is_valid("urn:uuid:f81d4fae-7dec-11d0-a765-00a0c91e6bf6"));
+
+    // The UUID is the same whichever form it was read from, and so is its own text.
+    assert_eq!(id.to_string(), "f81d4fae-7dec-11d0-a765-00a0c91e6bf6");
+    Ok(())
+}
+```
+
+A form is of the text alone. The 16 octets are RFC 9562's, the first the most significant, under
+every form: a braced text does not make them the little-endian fields of MS-DTYP section 2.3.4.2.
+A caller with a text of a form it does not know picks the format by the text's length, 36, 32 or
+38 bytes. `Form` is `#[non_exhaustive]`, so a caller that matches every form keeps a default arm.
 
 ## The public surface
 
 | Name | What it does |
 |---|---|
 | `Uuid` | The `uuid` crate's type, exported |
-| `UuidFormat::STANDARD` | The format of no option, which reads and writes every UUID; `UuidFormat::default()` is it |
-| `UuidFormat::builder()` | Begins a format that admits some variants and versions alone |
-| `UuidFormatBuilder::variants(&[..])`, `versions(&[..])`, `build()` | The options, each a `const fn`, and the format or a `BuildError` |
+| `UuidFormat::STANDARD` | The format of no option, which reads and writes the 36 characters of every UUID; `UuidFormat::default()` is it |
+| `UuidFormat::COMPACT`, `UuidFormat::BRACED` | The formats of the other two forms, and no other option |
+| `UuidFormat::builder()` | Begins a format of a form that admits some variants and versions alone |
+| `UuidFormatBuilder::form(Form)`, `variants(&[..])`, `versions(&[..])`, `build()` | The options, each a `const fn`, and the format or a `BuildError` |
+| `Form` | `Hyphenated`, the default, `Compact` or `Braced` |
+| `format.form()` | The form in force: `Form::Hyphenated` where none was given |
 | `format.variants()`, `format.versions()` | The lists in force, or `None` where the option admits every UUID |
 | `format.read(text)`, `try_read(text)` | The UUID, or a `UuidParserError`; or `None`, with no error made |
 | `format.read_str(text)`, `try_read_str(text)` | The text as given, borrowed, judged as `read` judges it |
 | `format.read_value(text, f)`, `try_read_value(text, f)` | What `f` makes of the UUID's two halves, each a `u64` |
 | `format.is_valid(text)` | Whether `read` reads the text |
-| `format.write(sink, id)`, `write_parts(sink, most, least)` | Appends the UUID's text, in lower case, or refuses one the options refuse |
+| `format.write(sink, id)`, `write_parts(sink, most, least)` | Appends the UUID's text in the form, in lower case, or refuses one the options refuse |
 | `format.write_str(sink, text)` | Appends the text as given, where `read_str` reads it |
 | `format.is_writable(id)`, `is_writable_parts(most, least)`, `is_writable_str(text)` | Whether the write would succeed |
 | `Sink` | What a write appends to: a `String` or a `Vec<u8>`, and no other type |
@@ -94,9 +145,10 @@ A text is anything that gives its bytes, borrowed: a `str`, a `String`, a slice 
 that may not be UTF-8. A UUID within a larger text is read from a slice of it, and nothing is
 copied. An index counts bytes from the start of what is given.
 
-The text is 36 bytes: groups of 8, 4, 4, 4 and 12 hexadecimal digits in either case, separated by
-single hyphens. No other form is read or written. No text longer than 36 bytes is read past its
-37th, so a read costs the same whatever the size of the text, and no option limits its length.
+The text is of the format's form, its digits in either case. No other form is read or written. No
+text longer than its form is read past the form's length and one byte more, its 37th byte of the 36
+characters, its 33rd of the 32 digits and its 39th of the braced text, so a read costs the same
+whatever the size of the text, and no option limits its length.
 
 The two halves that `read_value` hands and `write_parts` takes are `most`, the first 8 octets, and
 `least`, the last 8, each one unsigned number, the first octet the most significant: the crate's
@@ -110,8 +162,8 @@ gives it no meaning.
 
 ## What is written
 
-A write gives RFC 9562's form in lower case, its four hyphens in place: one spelling of 36
-characters, the same under every option. The read takes a digit in either case, and no option
+A write gives the format's form in lower case, each hyphen and brace in place: one spelling of the
+form's length, the same under every option. The read takes a digit in either case, and no option
 admits another spelling, so a text read in upper case is written in lower case. The format's read
 of what it writes answers the same UUID, the same 128 bits.
 
@@ -123,18 +175,19 @@ given, where it does not. So a text read with `read_str` and written with `write
 unchanged under every option.
 
 A write appends to a `String`, or to a `Vec<u8>` the text's octets. Neither can fail, so a refused
-write appends nothing, and the sink is as it was given; one that is not refused appends all 36
-bytes, and changes nothing the sink held before. `is_writable`, `is_writable_parts` and
+write appends nothing, and the sink is as it was given; one that is not refused appends all the
+bytes of the form, and changes nothing the sink held before. `is_writable`, `is_writable_parts` and
 `is_writable_str` answer true exactly where the write succeeds, and spell nothing.
 
 What a format reads and every check allocate nothing, nor does a write that is refused. A write
 allocates what the sink grows by, and nothing where it has room.
 
 A caller whose sink is a `core::fmt::Write` writes to a `String` first, or uses the UUID's
-`Display`, which is the same text and is held to no option. The writes need the feature `alloc`,
-on by default. A program with no allocator depends on the library with `default-features = false`,
-and has every read and every check: it asks `is_writable` and writes the crate's own spelling,
-`id.hyphenated().encode_lower(&mut buffer)`, which is the same text.
+`Display`, which is the text of the 36 characters and is held to no option. The writes need the
+feature `alloc`, on by default. A program with no allocator depends on the library with
+`default-features = false`, and has every read and every check: it asks `is_writable` and writes
+the crate's own spelling of the form, `id.hyphenated()`, `id.simple()` or `id.braced()`, with
+`encode_lower(&mut buffer)`, which is the same text.
 
 ## The time
 
@@ -157,28 +210,43 @@ A read that refuses gives a `UuidParserError`, and so does a write. It is one of
 
 | | What it holds |
 |---|---|
-| `Syntax` | a `reason`, and an `index` in bytes; of a read, and of a write of a text |
+| `Syntax` | a `reason`, an `index` in bytes, and the `form` of the format that refused the text; of a read, and of a write of a text |
 | `Constraint` | the `constraint`, which is the option broken; the UUID's `variant`; and its `version_bits`, the four bits of its version field, 0 to 15, whatever the variant |
 
 | `Reason` | What is wrong | `index` |
 |---|---|---|
-| `Digit` | a byte other than a hexadecimal digit where a digit belongs, a hyphen among them | that byte |
-| `Separator` | a byte other than a hyphen at the 9th, 14th, 19th or 24th place | that byte |
-| `Length` | every byte up to the 36th is in place, and there are fewer than 36 or more | the end of a short text, and 36 for a long one |
+| `Digit` | a byte other than a hexadecimal digit where a digit belongs, a hyphen or a brace among them | that byte |
+| `Separator` | a byte other than the form's own in a place that holds no digit: a hyphen's or a brace's | that byte |
+| `Length` | every byte up to the form's last is in place, and there are fewer than the form's length or more | the end of a short text, and the form's length for a long one |
+
+Where each occurs under each form, the index counted from 0:
+
+| `Form` | `Digit` | `Separator` | `Length` of a shorter text | `Length` of a longer text |
+|---|---|---|---|---|
+| `Hyphenated` | at a digit's place | at 8, 13, 18 or 23 | at its end | at 36 |
+| `Compact` | at any place, 0 to 31 | never: every place holds a digit | at its end | at 32 |
+| `Braced` | at a digit's place, from 1 to 36 | at 0, 9, 14, 19, 24 or 37 | at its end | at 38 |
 
 The bytes are judged before the length, from the first, and a text is refused at the first one out
-of place. So `1-2-3-4-5` is refused for a digit at 1, and a text with a brace or `urn:uuid:` before
-it for a digit at 0. Every byte before the index is ASCII, so the index is the same in every
-language of the project, whatever unit it counts. A byte beyond ASCII is never a digit nor a hyphen.
+of place. So under `Hyphenated` `1-2-3-4-5` is refused for a digit at 1, and a text with a brace or
+`urn:uuid:` before it for a digit at 0; under `Compact` the 36 characters are refused for a digit
+at 8; and under `Braced` a text with no braces is refused for a separator at 0. A braced text
+whose closing brace is missing is refused for its length at 37, and one with another character in
+that place, a 13th digit among them, for a separator at 37. Every byte before the index is ASCII,
+so the index is the same in every language of the project, whatever unit it counts. A byte beyond
+ASCII is never a digit, a hyphen nor a brace. The index counts from the start of the text given,
+under every form.
 
-The reason, the index and the constraint are the same in every port, and the message is this
-port's own. A refusal holds nothing of the text, so it is safe to log: its message states the
-reason and the index, or the option, and no byte of the text. A refusal of an option holds the two
-things of the UUID that the options judged, the variant and the four version bits, six of its 128
-bits, so that a caller who maps it to an error of its own has what the options found; it holds no
-other bit of the UUID. A caller who shows its text quotes it itself, and one who wants the UUID that
-a format refused reads the text with `UuidFormat::STANDARD`. A minor version may add a reason or a
-constraint; a caller that matches every one keeps a default arm.
+The reason, the index and the constraint are the same in every port, and the message is this port's
+own. A refusal of the syntax holds the form of the format that refused the text, and its message
+names the form's length, and a brace where a brace belongs. A refusal holds nothing of the text, so
+it is safe to log: its message states the reason and the index, or the option, and no byte of the
+text. A refusal of an option holds the two things of the UUID that the options judged, the variant
+and the four version bits, six of its 128 bits, so that a caller who maps it to an error of its own
+has what the options found; it holds no other bit of the UUID. A caller who shows its text quotes it
+itself, and one who wants the UUID that a format refused reads the text with `UuidFormat::STANDARD`.
+A minor version may add a reason or a constraint; a caller that matches every one keeps a default
+arm.
 
 A caller's own error is made at the call, from the library's, with `map_err`, or with `?` and a
 `From` of its own. The caller holds the text it gave, and the format:
@@ -261,8 +329,10 @@ had. So two formats may answer every UUID alike and be unequal: `variants(&[Vari
 the same with every version from 0 to 15 listed. `variants()` answers the variants admitted, in
 Table 1's order, and `None` where all four are, as where the option is not given; `versions()`
 answers the versions listed, in ascending order, and `None` where the option is not given. A format
-built again from them is equal to the first. `UuidFormat::STANDARD` and the builder are constants,
-so a program can hold either in a `static`, as the example above does.
+built again from them is equal to the first. The form is an option in force like the others: two
+formats of different forms are unequal, and `form()` answers it. `UuidFormat::STANDARD`, `COMPACT`,
+`BRACED` and the builder are constants, so a program can hold any of them in a `static`, as the
+example above does.
 
 ## From 1.0
 

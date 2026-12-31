@@ -7,7 +7,7 @@
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
-use ltr8_uuid::{Uuid, UuidFormat, Variant};
+use ltr8_uuid::{Form, Uuid, UuidFormat, Variant};
 
 thread_local! {
     /// The allocations, reallocations and bytes asked for, of this thread.
@@ -74,9 +74,32 @@ fn a_read_a_check_and_a_refusal_allocate_nothing() {
     let version_4 = ietf.read(&TEXT.replace("11d0", "41d0")).unwrap();
     let mut text_sink = String::new();
     let mut octet_sink: Vec<u8> = Vec::new();
+    let compact = TEXT.replace('-', "");
+    let braced = format!("{{{TEXT}}}");
+    let long_braced = format!("{braced}{}", "0".repeat(1 << 16));
+    let texts = [
+        &texts[..],
+        &[compact.as_str(), braced.as_str(), &long_braced],
+    ]
+    .concat();
+    let forms = [Form::Hyphenated, Form::Compact, Form::Braced];
+    let formats: Vec<UuidFormat> = forms
+        .iter()
+        .flat_map(|&form| {
+            [
+                UuidFormat::builder().form(form).build().unwrap(),
+                UuidFormat::builder()
+                    .form(form)
+                    .variants(&[Variant::Ietf])
+                    .versions(&[4])
+                    .build()
+                    .unwrap(),
+            ]
+        })
+        .collect();
     let ((), count) = counted(|| {
-        for format in [UuidFormat::STANDARD, ietf] {
-            for text in texts {
+        for &format in &formats {
+            for &text in &texts {
                 let read = format.read(text);
                 assert_eq!(format.try_read(text), read.ok());
                 assert_eq!(format.is_valid(text), read.is_ok());
@@ -107,11 +130,32 @@ fn a_read_a_check_and_a_refusal_allocate_nothing() {
 }
 
 /// A write allocates only what the sink grows by: nothing where the sink has room, and once, of
-/// what the sink asks, where it has none.
+/// what the sink asks, where it has none, under every form.
 #[test]
 fn a_write_allocates_only_what_the_sink_grows_by() {
     let id = UuidFormat::STANDARD.read(TEXT).unwrap();
     let (most, least) = id.as_u64_pair();
+    for (format, own) in [
+        (UuidFormat::COMPACT, TEXT.replace('-', "")),
+        (UuidFormat::BRACED, format!("{{{TEXT}}}")),
+    ] {
+        let mut text = String::with_capacity(144);
+        let mut octets: Vec<u8> = Vec::with_capacity(144);
+        let ((), count) = counted(|| {
+            format.write(&mut text, id).unwrap();
+            format.write(&mut octets, id).unwrap();
+            format.write_parts(&mut text, most, least).unwrap();
+            format.write_str(&mut octets, &own).unwrap();
+        });
+        assert_eq!(count, (0, 0, 0));
+        assert_eq!((text, octets), (own.repeat(2), own.repeat(2).into_bytes()));
+        let (text, count) = counted(|| {
+            let mut text = String::new();
+            format.write(&mut text, id).unwrap();
+            text
+        });
+        assert_eq!((text, count.0, count.1), (own, 1, 0));
+    }
     let mut text = String::with_capacity(144);
     let mut octets: Vec<u8> = Vec::with_capacity(144);
     let ((), count) = counted(|| {

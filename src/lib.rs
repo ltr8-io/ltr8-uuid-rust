@@ -2,9 +2,10 @@
 //! and the time a version 1, 6 or 7 carries. It makes no UUID.
 //!
 //! - [`Uuid`] is the `uuid` crate's, and the library defines no type beside it.
-//! - [`UuidFormat`] reads the one text form and writes it, under options that admit some variants
-//!   and versions alone: [`UuidFormat::STANDARD`] admits every UUID, and [`UuidFormat::builder`]
-//!   makes another.
+//! - [`UuidFormat`] reads one [`Form`] of the text and writes it, under options that admit some
+//!   variants and versions alone: [`UuidFormat::STANDARD`] reads RFC 9562's 36 characters of every
+//!   UUID, [`UuidFormat::COMPACT`] the 32 digits and [`UuidFormat::BRACED`] the 36 characters
+//!   inside braces, and [`UuidFormat::builder`] makes another.
 //! - [`variant`], [`version`], [`timestamp_field`], [`unix_millis`] and [`unix_nanos`] say what a
 //!   UUID's bits mean.
 //! - [`UuidParserError`] says why a text is refused, and where, or why a write is.
@@ -44,7 +45,7 @@ mod sink;
 pub use uuid::Uuid;
 
 pub use error::{BuildError, Constraint, Reason, UuidParserError};
-pub use format::{UuidFormat, UuidFormatBuilder};
+pub use format::{Form, UuidFormat, UuidFormatBuilder};
 pub use inspect::{Variant, timestamp_field, unix_millis, unix_nanos, variant, version};
 #[cfg(feature = "alloc")]
 pub use sink::Sink;
