@@ -43,16 +43,42 @@ const LISTS: [&[Variant]; 16] = {
     ]
 };
 
-/// Reads RFC 9562's text of a UUID, and writes a UUID as it, under one set of options: one
-/// immutable value for both directions.
+/// Which text of a UUID a format reads and writes.
 ///
-/// [`STANDARD`](Self::STANDARD) reads and writes every UUID, and [`builder`](Self::builder) makes
-/// a format that admits some variants and versions alone.
+/// A format reads its own form alone: a braced format refuses a text with no braces, and the
+/// others a text with them. No form reads a `urn:uuid:` prefix. Every form reads a digit in either
+/// case and writes it in lower case. The UUID is the same whichever form its text is in, and so is
+/// its [`Display`](core::fmt::Display), which is the crate's.
 ///
-/// The text is 36 bytes: groups of 8, 4, 4, 4 and 12 hexadecimal digits in either case, separated
-/// by single hyphens. No other form is read or written: no braces, no `urn:uuid:` and no form
-/// without hyphens. A write gives the one spelling, in lower case, under every option, and the
-/// format's read of it answers the same UUID.
+/// A minor version may add a form; a caller that matches every form keeps a default arm.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
+pub enum Form {
+    /// RFC 9562's text, 36 bytes: groups of 8, 4, 4, 4 and 12 hexadecimal digits, separated by
+    /// single hyphens, as `f81d4fae-7dec-11d0-a765-00a0c91e6bf6`.
+    #[default]
+    Hyphenated,
+    /// The same 32 digits with no hyphen, 32 bytes, as `f81d4fae7dec11d0a76500a0c91e6bf6`.
+    Compact,
+    /// The 36 bytes of [`Hyphenated`](Self::Hyphenated) inside `{` and `}`, 38 bytes, as
+    /// `{f81d4fae-7dec-11d0-a765-00a0c91e6bf6}`: the curly braced GUID string of Microsoft's
+    /// MS-DTYP, section 2.3.4.3. The octets are RFC 9562's, the most significant first, as in the
+    /// other forms.
+    Braced,
+}
+
+/// Reads the text of a UUID in one [`Form`], and writes a UUID in it, under one set of options:
+/// one immutable value for both directions.
+///
+/// [`STANDARD`](Self::STANDARD) reads and writes RFC 9562's text of every UUID,
+/// [`COMPACT`](Self::COMPACT) and [`BRACED`](Self::BRACED) the other two forms, and
+/// [`builder`](Self::builder) makes a format of a form that admits some variants and versions
+/// alone.
+///
+/// The text of [`Form::Hyphenated`], the form where none is given, is 36 bytes: groups of 8, 4, 4,
+/// 4 and 12 hexadecimal digits in either case, separated by single hyphens. A format reads its own
+/// form alone, and no form reads `urn:uuid:`. A write gives the one spelling of the form, in lower
+/// case, under every option, and the format's read of it answers the same UUID.
 ///
 /// An option that is not given admits every UUID. A list admits what it holds: it is a set, so one
 /// that names a thing twice admits what it would named once, and an empty one admits nothing and
@@ -64,10 +90,10 @@ const LISTS: [&[Variant]; 16] = {
 /// none.
 ///
 /// A format is `Copy`, `Send` and `Sync`, holds nothing of what it read, and has `const`
-/// construction, so a `static` holds one.
+/// construction, so a `static` holds one. Two formats of different forms are unequal.
 ///
 /// ```
-/// use ltr8_uuid::{UuidFormat, Variant};
+/// use ltr8_uuid::{Form, UuidFormat, Variant};
 ///
 /// static RANDOM: UuidFormat =
 ///     match UuidFormat::builder().variants(&[Variant::Ietf]).versions(&[4, 7]).build() {
@@ -80,10 +106,17 @@ const LISTS: [&[Variant]; 16] = {
 /// RANDOM.write(&mut text, id)?;
 /// assert_eq!(text, "017f22e2-79b0-7cc3-98c4-dc0c0c07398f");
 /// assert!(!RANDOM.is_valid("00000000-0000-0000-0000-000000000000"));
-/// # Ok::<(), ltr8_uuid::UuidParserError>(())
+///
+/// let braced = UuidFormat::builder().form(Form::Braced).versions(&[7]).build()?;
+/// let id = braced.read("{017F22E2-79B0-7CC3-98C4-DC0C0C07398F}")?;
+/// text.clear();
+/// UuidFormat::COMPACT.write(&mut text, id)?;
+/// assert_eq!(text, "017f22e279b07cc398c4dc0c0c07398f");
+/// # Ok::<(), Box<dyn core::error::Error>>(())
 /// ```
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct UuidFormat {
+    form: Form,
     /// The bits of [`Variant::bit`], all four where no list is given.
     variants: u8,
     /// The versions listed, as the bits 0 to 15, or `None` where no list is given.
@@ -100,6 +133,7 @@ pub struct UuidFormat {
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 #[must_use]
 pub struct UuidFormatBuilder {
+    form: Form,
     variants: Option<u8>,
     versions: Option<u16>,
     /// A version listed that no UUID has, which the format is refused for.
@@ -132,21 +166,42 @@ const fn constraint_error(constraint: Constraint, uuid: Uuid) -> UuidParserError
 }
 
 impl UuidFormat {
-    /// The format of no option, which reads and writes every UUID.
-    pub const STANDARD: Self = Self {
-        variants: ALL_VARIANTS,
-        versions: None,
-        listed: [0; 16],
-        count: 0,
-    };
+    /// The format of no option, which reads and writes RFC 9562's text, [`Form::Hyphenated`], of
+    /// every UUID.
+    pub const STANDARD: Self = Self::of(Form::Hyphenated);
 
-    /// Begins a format whose options are set one at a time, none given.
+    /// The format of the 32 digits, [`Form::Compact`], and no other option.
+    pub const COMPACT: Self = Self::of(Form::Compact);
+
+    /// The format of the braced text, [`Form::Braced`], and no other option.
+    pub const BRACED: Self = Self::of(Form::Braced);
+
+    /// The format of the form that admits every UUID.
+    const fn of(form: Form) -> Self {
+        Self {
+            form,
+            variants: ALL_VARIANTS,
+            versions: None,
+            listed: [0; 16],
+            count: 0,
+        }
+    }
+
+    /// Begins a format whose options are set one at a time, none given, of
+    /// [`Form::Hyphenated`] unless [`form`](UuidFormatBuilder::form) says otherwise.
     pub const fn builder() -> UuidFormatBuilder {
         UuidFormatBuilder {
+            form: Form::Hyphenated,
             variants: None,
             versions: None,
             out_of_range: false,
         }
+    }
+
+    /// The text the format reads and writes: [`Form::Hyphenated`] where none was given.
+    #[must_use]
+    pub const fn form(&self) -> Form {
+        self.form
     }
 
     /// The variants the format admits, in the order of RFC 9562's Table 1, or `None` where it
@@ -170,19 +225,20 @@ impl UuidFormat {
         }
     }
 
-    /// Reads the text of a UUID.
+    /// Reads the text of a UUID in the format's form.
     ///
     /// A text is anything that gives its bytes: a `str`, or octets that may be no UTF-8, each
     /// judged alone. A UUID within a larger text is read from a slice of it, and nothing is copied;
-    /// an index counts bytes from the slice's start. No byte past the 37th is read, so a read costs
-    /// the same whatever the size of the text.
+    /// an index counts bytes from the slice's start. No byte is read past the form's length and one
+    /// more, 37 bytes of [`Form::Hyphenated`], 33 of [`Form::Compact`] and 39 of [`Form::Braced`],
+    /// so a read costs the same whatever the size of the text.
     ///
     /// # Errors
     ///
-    /// A text that is no UUID is refused with [`UuidParserError::Syntax`], at the first byte out of
-    /// place, and for its length only where every byte up to the 36th is in place. A UUID that the
-    /// options refuse is refused with [`UuidParserError::Constraint`], which names `variants`
-    /// before `versions`.
+    /// A text that is no UUID of the form is refused with [`UuidParserError::Syntax`], at the
+    /// first byte out of place, and for its length only where every byte up to the form's last is
+    /// in place. A UUID that the options refuse is refused with [`UuidParserError::Constraint`],
+    /// which names `variants` before `versions`.
     pub fn read<T: AsRef<[u8]> + ?Sized>(&self, text: &T) -> Result<Uuid, UuidParserError> {
         self.judge(text.as_ref()).map_err(Fault::error)
     }
@@ -265,8 +321,8 @@ impl UuidFormat {
         self.judge(text.as_ref()).is_ok()
     }
 
-    /// Appends the UUID's text, in lower case: the one spelling, under every option. The format's
-    /// [`read`](Self::read) of what it appends answers the same UUID.
+    /// Appends the UUID's text in the format's form, in lower case: the one spelling, under every
+    /// option. The format's [`read`](Self::read) of what it appends answers the same UUID.
     ///
     /// It needs the feature `alloc`, which is on by default.
     ///
@@ -280,8 +336,13 @@ impl UuidFormat {
         if let Some(constraint) = self.refuses(uuid) {
             return Err(constraint_error(constraint, uuid));
         }
-        let mut text = [0u8; 36];
-        sink.append(uuid.hyphenated().encode_lower(&mut text));
+        // A buffer of each form's own length, so that the 36 characters are written as they would
+        // be by a write of them alone.
+        match self.form {
+            Form::Hyphenated => sink.append(uuid.hyphenated().encode_lower(&mut [0u8; 36])),
+            Form::Compact => sink.append(uuid.simple().encode_lower(&mut [0u8; 32])),
+            Form::Braced => sink.append(uuid.braced().encode_lower(&mut [0u8; 38])),
+        }
         Ok(())
     }
 
@@ -341,11 +402,9 @@ impl UuidFormat {
         self.is_valid(text)
     }
 
-    /// Judges the text and then the UUID by the options. The text is judged by its first 37 bytes
-    /// at most, so no more is given to the read.
+    /// Judges the text and then the UUID by the options.
     fn judge(&self, text: &[u8]) -> Result<Uuid, Fault> {
-        let uuid = read(&text[..text.len().min(37)])
-            .map_err(|(reason, index)| Fault::Syntax(reason, index))?;
+        let uuid = read(text, self.form).map_err(|(reason, index)| Fault::Syntax(reason, index))?;
         match self.refuses(uuid) {
             Some(constraint) => Err(Fault::Constraint(constraint, uuid)),
             None => Ok(uuid),
@@ -367,7 +426,7 @@ impl UuidFormat {
     }
 }
 
-/// A judged text as a `str`: it is 36 ASCII bytes, which are UTF-8.
+/// A judged text as a `str`: it is ASCII bytes, which are UTF-8.
 fn judged_str(text: &[u8]) -> &str {
     match str::from_utf8(text) {
         Ok(text) => text,
@@ -411,6 +470,7 @@ impl fmt::Debug for Versions {
 impl fmt::Debug for UuidFormat {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("UuidFormat")
+            .field("form", &self.form)
             .field("variants", &Variants(self.variants))
             .field("versions", &self.versions.map(Versions))
             .finish()
@@ -420,6 +480,7 @@ impl fmt::Debug for UuidFormat {
 impl fmt::Debug for UuidFormatBuilder {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("UuidFormatBuilder")
+            .field("form", &self.form)
             .field("variants", &self.variants.map(Variants))
             .field("versions", &self.versions.map(Versions))
             .field("out_of_range", &self.out_of_range)
@@ -428,6 +489,13 @@ impl fmt::Debug for UuidFormatBuilder {
 }
 
 impl UuidFormatBuilder {
+    /// Reads and writes this form: [`Form::Hyphenated`], which is where it is not set,
+    /// [`Form::Compact`] or [`Form::Braced`]. Given twice, the second counts.
+    pub const fn form(mut self, form: Form) -> Self {
+        self.form = form;
+        self
+    }
+
     /// Admits the UUIDs of the variants listed, and no others.
     pub const fn variants(mut self, variants: &[Variant]) -> Self {
         let mut set = 0;
@@ -498,6 +566,7 @@ impl UuidFormatBuilder {
             }
         }
         Ok(UuidFormat {
+            form: self.form,
             variants,
             versions: self.versions,
             listed,

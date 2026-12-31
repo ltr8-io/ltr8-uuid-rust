@@ -33,6 +33,14 @@ Added:
   a UUID the options refuse as the read of its text does, `variants` first. A refused write appends
   nothing. `Sink` is the sealed trait of the two sinks.
 - The feature `alloc`, on by default, of the writes and `Sink`.
+- The option `form`, which picks the text a format reads and writes: a `Form`,
+  `#[non_exhaustive]`, of `Hyphenated`, RFC 9562's 36 characters, which is the form where none is
+  given; `Compact`, the same 32 digits with no hyphen; or `Braced`, the 36 characters inside `{`
+  and `}`. `UuidFormatBuilder::form` sets it, `UuidFormat::form` answers it, and
+  `UuidFormat::COMPACT` and `UuidFormat::BRACED` are the formats of the two new forms and no other
+  option. A format reads its own form alone, a digit in either case, and writes it in lower case;
+  every read, check and write takes the form. A UUID and its `Display` are the same whichever form
+  it was read from (Refs ltr8-io/ltr8-uuid#62).
 
 Changed:
 
@@ -40,13 +48,20 @@ Changed:
   its version field, beside the `constraint`, so that a caller who maps the error has what the
   options judged. Its `Debug` shows them. Its message says "the format's" where it said "the
   parser's".
+- `Reason::Separator` is a byte other than the form's own in a place that holds no digit, a brace's
+  as well as a hyphen's, and `Reason::Length` is of the form's length. A refusal holds no form, so
+  the messages of the two name neither a hyphen alone nor 36 bytes: "no hyphen or brace where the
+  form has one, at byte 13", where 1.0.0 said "no hyphen at byte 13", and "the text is not of the
+  form's length, at byte 35", where it said "the text ends at byte 35, and a UUID has 36" or "the
+  text is longer than 36 bytes". The reason and the index are unchanged.
 - The library uses `alloc` by default, for its writes. With the default features a program with no
   global allocator no longer links at all, even one that only reads or checks. With
   `default-features = false` every read, check and accessor and the builder link with no allocator,
   and only the writes into a `String` or a `Vec<u8>`, and `Sink`, are absent.
 
-No answer of a read changed: every text and every octet is read or refused as 1.0.0 read or refused
-it, for the same reason at the same index, or for the same option.
+No answer of a read changed: under the form where none is given, every text and every octet is
+read or refused as 1.0.0 read or refused it, for the same reason at the same index, or for the same
+option.
 
 ## 1.0.0 - 2026-12-17
 

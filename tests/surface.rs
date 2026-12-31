@@ -6,8 +6,8 @@ use std::error::Error;
 use std::panic::{RefUnwindSafe, UnwindSafe};
 
 use ltr8_uuid::{
-    BuildError, Constraint, Reason, Sink, Uuid, UuidFormat, UuidFormatBuilder, UuidParserError,
-    Variant,
+    BuildError, Constraint, Form, Reason, Sink, Uuid, UuidFormat, UuidFormatBuilder,
+    UuidParserError, Variant,
 };
 
 const TEXT: &str = "f81d4fae-7dec-11d0-a765-00a0c91e6bf6";
@@ -31,6 +31,7 @@ const _: () = {
     all::<Reason>();
     all::<Constraint>();
     all::<Variant>();
+    all::<Form>();
 };
 
 /// The two sinks are the host's types, each sent and shared as the host's type is.
@@ -52,6 +53,10 @@ fn the_sinks_are_a_string_and_octets() {
 /// default and what a builder given nothing makes.
 const ANY: UuidFormat = UuidFormat::STANDARD;
 static BUILDER: UuidFormatBuilder = UuidFormat::builder();
+/// The formats of the other forms are constants too, and so is the accessor of the form.
+const COMPACT: UuidFormat = UuidFormat::COMPACT;
+static BRACED: UuidFormat = UuidFormat::BRACED;
+const BRACED_FORM: Form = UuidFormat::BRACED.form();
 
 #[test]
 fn a_format_and_a_builder_can_be_constants() {
@@ -59,6 +64,8 @@ fn a_format_and_a_builder_can_be_constants() {
     assert_eq!(BUILDER.build(), Ok(ANY));
     assert_eq!(UuidFormatBuilder::default(), BUILDER);
     assert_eq!(UuidFormat::default(), ANY);
+    assert_eq!(BUILDER.form(Form::Compact).build(), Ok(COMPACT));
+    assert_eq!(BUILDER.form(BRACED_FORM).build(), Ok(BRACED));
 }
 
 /// A format built again from what its accessors answer is equal to the first, and reads and writes
@@ -86,6 +93,12 @@ fn a_format_built_again_from_its_accessors_is_equal() {
             .variants(&[Variant::NcsCompatible])
             .build()
             .unwrap(),
+        UuidFormat::COMPACT,
+        UuidFormat::builder()
+            .form(Form::Braced)
+            .versions(&[4])
+            .build()
+            .unwrap(),
     ];
     let answers = [
         (None, None),
@@ -96,11 +109,13 @@ fn a_format_built_again_from_its_accessors_is_equal() {
             Some(vec![0, 7, 15]),
         ),
         (Some(vec![Variant::NcsCompatible]), None),
+        (None, None),
+        (None, Some(vec![4])),
     ];
     for (format, (variants, versions)) in formats.into_iter().zip(answers) {
         assert_eq!(format.variants().map(<[_]>::to_vec), variants, "{format:?}");
         assert_eq!(format.versions().map(<[_]>::to_vec), versions, "{format:?}");
-        let mut builder = UuidFormat::builder();
+        let mut builder = UuidFormat::builder().form(format.form());
         if let Some(variants) = format.variants() {
             builder = builder.variants(variants);
         }
@@ -114,8 +129,9 @@ fn a_format_built_again_from_its_accessors_is_equal() {
     assert_eq!(LISTED, None);
 }
 
-/// The errors and their enums may gain a member, so a `match` has an arm for the rest. With
-/// `unreachable_patterns` denied, the arm is a fault where the enum is not `#[non_exhaustive]`.
+/// The errors, their enums and the form may gain a member, so a `match` has an arm for the rest.
+/// With `unreachable_patterns` denied, the arm is a fault where the enum is not
+/// `#[non_exhaustive]`.
 #[test]
 fn the_errors_and_their_enums_may_gain_a_member() {
     let refusal = parse("").expect_err("refused");
@@ -132,6 +148,12 @@ fn the_errors_and_their_enums_may_gain_a_member() {
         _ => "a refusal to come",
     };
     assert_eq!(named, "length");
+    let form = match UuidFormat::STANDARD.form() {
+        Form::Hyphenated => "hyphenated",
+        Form::Compact | Form::Braced => "other",
+        _ => "a form to come",
+    };
+    assert_eq!(form, "hyphenated");
 }
 
 /// The variants are the four there can be, so a `match` on one needs no arm for more.

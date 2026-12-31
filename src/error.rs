@@ -3,19 +3,30 @@ use core::fmt;
 
 use crate::inspect::Variant;
 
-/// Why a text is refused as no UUID.
+/// Why a text is refused as no UUID of the format's form.
 ///
 /// A minor version may add a reason; a caller that matches every reason keeps a default arm.
 ///
-/// A reason and its index are the same in every port of the project.
+/// A reason and its index are the same in every port of the project. Each place of a form's text
+/// holds a digit or one character of the form's own, so a reason names a place.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Reason {
-    /// A character other than a hexadecimal digit where a digit belongs, a hyphen among them.
+    /// A character other than a hexadecimal digit where a digit belongs, a hyphen or a brace among
+    /// them.
     Digit,
-    /// A character other than a hyphen at the 9th, 14th, 19th or 24th place.
+    /// A character other than the form's own in a place that holds no digit: other than a hyphen
+    /// at the 9th, 14th, 19th or 24th place of [`Form::Hyphenated`]; other than `{` at the first
+    /// place of [`Form::Braced`], a hyphen at its 10th, 15th, 20th or 25th, or `}` at its 38th.
+    /// [`Form::Compact`] has no such place, and never gives it.
+    ///
+    /// [`Form::Hyphenated`]: crate::Form::Hyphenated
+    /// [`Form::Braced`]: crate::Form::Braced
+    /// [`Form::Compact`]: crate::Form::Compact
     Separator,
-    /// Every character up to the 36th is in place, and there are fewer than 36 or more.
+    /// Every character up to the form's last is in place, and there are fewer than the form's
+    /// length, 36, 32 or 38, or more. The index is the end of a shorter text, and the form's length
+    /// of a longer one.
     Length,
 }
 
@@ -65,7 +76,7 @@ pub enum UuidParserError {
     Syntax {
         /// What is wrong.
         reason: Reason,
-        /// Where, in bytes from the start of the text. Every byte before it is ASCII.
+        /// Where, in bytes from the start of the text given. Every byte before it is ASCII.
         index: usize,
     },
     /// The text is a UUID that the format's options refuse, or a write is of one.
@@ -86,11 +97,17 @@ impl fmt::Display for UuidParserError {
         match self {
             Self::Syntax { reason, index } => match reason {
                 Reason::Digit => write!(f, "no hexadecimal digit at byte {index}"),
-                Reason::Separator => write!(f, "no hyphen at byte {index}"),
-                Reason::Length if *index < 36 => {
-                    write!(f, "the text ends at byte {index}, and a UUID has 36")
+                Reason::Separator => {
+                    write!(
+                        f,
+                        "no hyphen or brace where the form has one, at byte {index}"
+                    )
                 }
-                Reason::Length => write!(f, "the text is longer than 36 bytes, at byte {index}"),
+                // The error holds no form, so the message cannot say which length is the form's,
+                // nor whether the text is short or long.
+                Reason::Length => {
+                    write!(f, "the text is not of the form's length, at byte {index}")
+                }
             },
             Self::Constraint { constraint, .. } => f.write_str(match constraint {
                 Constraint::Variants => "the variant is not one of the format's variants",
