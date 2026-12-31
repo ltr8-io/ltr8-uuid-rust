@@ -3,13 +3,10 @@
 What each version of `ltr8-uuid` changed. Its `MAJOR.MINOR` is the project's, the same in every
 port; its patch is this port's own.
 
-## Unreleased
+## 1.1.0 - YYYY-MM-DD
 
 The parser is replaced by a format, one value that reads a UUID's text and writes it under the
 same options (Refs ltr8-io/ltr8-io-standards#99). Each break below is against 1.0.0.
-
-The tests read the hub's suite at version 3 of the case format, through the reader the Rust ports
-share. The published crate is unchanged by it.
 
 Removed:
 

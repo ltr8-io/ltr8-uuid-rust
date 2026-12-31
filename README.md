@@ -19,7 +19,7 @@ Or in `Cargo.toml`:
 
 ```toml
 [dependencies]
-ltr8-uuid = "1.0"
+ltr8-uuid = "1.1"
 ```
 
 ## Use
